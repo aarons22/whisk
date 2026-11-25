@@ -327,7 +327,9 @@ class WhiskSyncEngine:
 
                 # Link items using fuzzy matching
                 logger.debug("Linking items between services...")
-                item_linker.link_all_items()
+                item_linker.link_all_items(
+                    pair.paprika_list, pair.skylight_list, paprika_items, skylight_items
+                )
 
                 # Detect and apply all changes
                 logger.debug("Detecting and applying changes...")
@@ -447,7 +449,13 @@ class WhiskSyncEngine:
         }
 
         try:
-            # 1. Handle conflicts first (items that exist in both but differ)
+            # 1. Handle deleted items first (exist in database but missing from API),
+            #    so links to items that no longer exist aren't treated as conflicts
+            deleted_skylight_ids = self._handle_deleted_items(
+                pair, paprika_items, skylight_items, changes
+            )
+
+            # 2. Handle conflicts (items that exist in both but differ)
             logger.debug("Resolving conflicts...")
             conflict_resolutions = conflict_resolver.resolve_all_conflicts(
                 paprika_list_name=pair.paprika_list,
@@ -458,11 +466,12 @@ class WhiskSyncEngine:
                 changes['conflicts_resolved'].append(resolution.item_name)
                 logger.info(f"Resolved conflict for '{resolution.item_name}': {resolution.winner}")
 
-            # 2. Handle new items (exist in one service but not the other)
-            self._handle_new_items(pair, changes)
-
-            # 3. Handle deleted items (exist in database but missing from API)
-            self._handle_deleted_items(pair, paprika_items, skylight_items, changes)
+            # 3. Handle new items (exist in one service but not the other)
+            remaining_skylight_items = [
+                item for item in skylight_items
+                if item.skylight_id not in deleted_skylight_ids
+            ]
+            self._handle_new_items(pair, paprika_items, remaining_skylight_items, changes)
 
             # 4. Handle other updates (name changes, etc.)
             self._handle_item_updates(pair, changes)
@@ -478,12 +487,15 @@ class WhiskSyncEngine:
 
         return changes
 
-    def _handle_new_items(self, pair: ListPairConfig, changes: Dict[str, List[str]]) -> None:
+    def _handle_new_items(self, pair: ListPairConfig, paprika_items: List[ListItem],
+                          skylight_items: List[ListItem],
+                          changes: Dict[str, List[str]]) -> None:
         """Handle items that exist in one service but not the other"""
         try:
             # Get unlinked items (items that haven't been paired between services)
-            unlinked_paprika = self.state_manager.get_unlinked_paprika_items()
-            unlinked_skylight = self.state_manager.get_unlinked_skylight_items()
+            unlinked_paprika, unlinked_skylight = self.state_manager.get_current_unlinked_items(
+                pair.paprika_list, pair.skylight_list, paprika_items, skylight_items
+            )
 
             # Create missing items in Skylight (from unlinked Paprika items)
             for p_item in unlinked_paprika:
@@ -562,10 +574,11 @@ class WhiskSyncEngine:
     def _handle_deleted_items(self, pair: ListPairConfig,
                               paprika_items: List[ListItem],
                               skylight_items: List[ListItem],
-                              changes: Dict[str, List[str]]) -> None:
+                              changes: Dict[str, List[str]]) -> set[str]:
         """Handle items that were deleted from one of the services"""
         try:
             logger.debug("Handling deleted items...")
+            removed_skylight_ids = set()
 
             # Get list UIDs for database queries
             pair_id = f"{pair.paprika_list}___{pair.skylight_list}"
@@ -582,6 +595,11 @@ class WhiskSyncEngine:
             # Find items that were in database but missing from current API responses
             deleted_skylight_ids = []
             deleted_item_names = []
+            # Paprika rows whose Skylight counterpart is already gone: nothing to delete,
+            # just retire the stale link
+            stale_paprika_row_ids = []
+            # Paprika rows to retire once the Skylight delete succeeds
+            pending_paprika_row_ids = []
 
             for link in linked_items:
                 paprika_item = link.paprika_item
@@ -590,10 +608,19 @@ class WhiskSyncEngine:
                 # Check for Paprika → Skylight deletions
                 # If Paprika item is missing from current response, delete from Skylight
                 if paprika_item and paprika_item.paprika_id not in current_paprika_ids:
-                    if skylight_item and skylight_item.skylight_id:
+                    if (skylight_item and skylight_item.skylight_id
+                            and skylight_item.skylight_id in current_skylight_ids):
                         deleted_skylight_ids.append(skylight_item.skylight_id)
                         deleted_item_names.append(paprika_item.name)
+                        pending_paprika_row_ids.append(paprika_item.id)
                         logger.debug(f"Item '{paprika_item.name}' deleted from Paprika, will remove from Skylight")
+                    else:
+                        stale_paprika_row_ids.append(paprika_item.id)
+
+            if stale_paprika_row_ids:
+                self.state_manager.retire_paprika_items(stale_paprika_row_ids)
+                logger.info(f"Cleared {len(stale_paprika_row_ids)} stale links "
+                            f"(item gone from both Paprika and Skylight)")
 
             # Bulk delete items from Skylight if any found
             if deleted_skylight_ids:
@@ -601,6 +628,8 @@ class WhiskSyncEngine:
                 try:
                     self.skylight_client.bulk_delete_items(deleted_skylight_ids, pair.skylight_list)
                     changes['skylight_deleted'].extend(deleted_item_names)
+                    removed_skylight_ids.update(deleted_skylight_ids)
+                    self.state_manager.retire_paprika_items(pending_paprika_row_ids)
                     logger.info(f"Successfully deleted {len(deleted_skylight_ids)} items from Skylight")
                 except Exception as e:
                     logger.error(f"Failed to bulk delete items from Skylight: {e}")
@@ -612,6 +641,7 @@ class WhiskSyncEngine:
             # 3. This matches the plan requirements
 
             logger.debug(f"Deletion handling completed: {len(deleted_skylight_ids)} items removed from Skylight")
+            return removed_skylight_ids
 
         except Exception as e:
             logger.error(f"Failed to handle deleted items: {e}")

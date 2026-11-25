@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from .state_manager import StateManager, PaprikaItem, SkylightItem
+from .models import ListItem
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,9 @@ class ItemLinker:
         self.exact_name_match = self.config.get('exact_name_match', True)
         self.fuzzy_matching = self.config.get('fuzzy_matching', True)
 
-    def link_all_items(self) -> List[ItemMatch]:
+    def link_all_items(self, paprika_list: str, skylight_list: str,
+                       paprika_items: List[ListItem],
+                       skylight_items: List[ListItem]) -> List[ItemMatch]:
         """
         Link all unlinked items using intelligent matching strategies
 
@@ -52,8 +55,9 @@ class ItemLinker:
         logger.info("Starting intelligent item linking...")
 
         # Get unlinked items
-        unlinked_paprika = self.state.get_unlinked_paprika_items()
-        unlinked_skylight = self.state.get_unlinked_skylight_items()
+        unlinked_paprika, unlinked_skylight = self.state.get_current_unlinked_items(
+            paprika_list, skylight_list, paprika_items, skylight_items
+        )
 
         logger.info(f"Found {len(unlinked_paprika)} unlinked Paprika items, "
                    f"{len(unlinked_skylight)} unlinked Skylight items")

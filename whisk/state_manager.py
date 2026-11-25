@@ -545,6 +545,44 @@ class StateManager:
             logger.error(f"Failed to mark unseen Paprika items: {e}")
             raise
 
+    def retire_paprika_items(self, paprika_item_ids: List[int]) -> int:
+        """
+        Mark Paprika items as deleted and drop their links.
+
+        Called once an item's disappearance from Paprika has been propagated
+        to Skylight, so the same deletion isn't re-detected on every sync.
+        If the item later reappears in Paprika, upsert clears is_deleted and
+        the item is re-linked like any new item.
+
+        Args:
+            paprika_item_ids: Database row IDs (paprika_items.id)
+
+        Returns:
+            Number of Paprika items marked deleted
+        """
+        if not paprika_item_ids:
+            return 0
+
+        try:
+            cursor = self.conn.cursor()
+            placeholders = ','.join('?' * len(paprika_item_ids))
+            cursor.execute(
+                f"DELETE FROM item_links WHERE paprika_item_id IN ({placeholders})",
+                paprika_item_ids,
+            )
+            cursor.execute(
+                f"UPDATE paprika_items SET is_deleted = 1 WHERE id IN ({placeholders})",
+                paprika_item_ids,
+            )
+            retired = cursor.rowcount
+            self.conn.commit()
+            return retired
+
+        except Exception as e:
+            self.conn.rollback()
+            logger.error(f"Failed to retire Paprika items: {e}")
+            raise
+
     def get_unlinked_paprika_items(self) -> List[PaprikaItem]:
         """Get Paprika items that are not linked to any Skylight items"""
         try:
@@ -584,6 +622,19 @@ class StateManager:
         except Exception as e:
             logger.error(f"Failed to get unlinked Skylight items: {e}")
             raise
+
+    def get_current_unlinked_items(self, paprika_list: str, skylight_list: str,
+                                   paprika_items: List[ListItem],
+                                   skylight_items: List[ListItem]) -> Tuple[List[PaprikaItem], List[SkylightItem]]:
+        """Return unlinked rows that are present in the current API responses for this pair."""
+        paprika_ids = {item.paprika_id for item in paprika_items if item.paprika_id}
+        skylight_ids = {item.skylight_id for item in skylight_items if item.skylight_id}
+        return (
+            [item for item in self.get_unlinked_paprika_items()
+             if item.list_uid == paprika_list and item.paprika_id in paprika_ids],
+            [item for item in self.get_unlinked_skylight_items()
+             if item.list_id == skylight_list and item.skylight_id in skylight_ids],
+        )
 
     def create_item_link(self, paprika_item_id: int, skylight_item_id: int,
                         confidence_score: float = 1.0) -> ItemLink:
@@ -691,9 +742,25 @@ class StateManager:
             logger.error(f"Failed to get linked items for pair: {e}")
             raise
 
-    def get_linked_items_with_conflicts(self) -> List[ItemLink]:
-        """Get linked items where Paprika and Skylight have different checked states"""
+    def get_linked_items_with_conflicts(self, paprika_list_uid: Optional[str] = None,
+                                        skylight_list_id: Optional[str] = None) -> List[ItemLink]:
+        """
+        Get linked items where Paprika and Skylight have different checked states
+
+        Args:
+            paprika_list_uid: If given, only return conflicts for this Paprika list
+            skylight_list_id: If given, only return conflicts for this Skylight list
+        """
         try:
+            filters = ""
+            params: List[str] = []
+            if paprika_list_uid is not None:
+                filters += " AND p.list_uid = ?"
+                params.append(paprika_list_uid)
+            if skylight_list_id is not None:
+                filters += " AND s.list_id = ?"
+                params.append(skylight_list_id)
+
             cursor = self.conn.cursor()
             cursor.execute("""
                 SELECT l.*,
@@ -705,7 +772,7 @@ class StateManager:
                 JOIN paprika_items p ON l.paprika_item_id = p.id
                 JOIN skylight_items s ON l.skylight_item_id = s.id
                 WHERE p.checked != s.checked AND p.is_deleted = 0
-            """)
+            """ + filters, params)
 
             links = []
             for row in cursor.fetchall():

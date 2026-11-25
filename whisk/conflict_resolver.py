@@ -106,8 +106,11 @@ class ConflictResolver:
         """
         logger.info("Starting conflict resolution...")
 
-        # Get all conflicts
-        conflicts = self.state.get_linked_items_with_conflicts()
+        # Get conflicts for this list pair only (list_uid/list_id hold list names)
+        conflicts = self.state.get_linked_items_with_conflicts(
+            paprika_list_uid=paprika_list_name,
+            skylight_list_id=skylight_list_name,
+        )
         logger.info(f"Found {len(conflicts)} conflicts to resolve")
 
         # DEBUG: Log details about each conflict
