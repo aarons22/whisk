@@ -1,6 +1,6 @@
 [project]
 name = "whisk"
-version = "0.0.7"
+version = "0.0.8"
 description = "Bidirectional sync for Paprika and Skylight grocery lists"
 requires-python = ">=3.10"
 dependencies = [
@@ -16,8 +16,10 @@ dependencies = [
 dev = [
     "pytest>=7.4.0",
     "pytest-asyncio>=0.21.0",
-    "black>=23.0.0",
+    "black>=26.1,<27",
     "mypy>=1.5.0",
+    "types-PyYAML",
+    "types-psutil",
     "bump2version>=1.0.1",
 ]
 

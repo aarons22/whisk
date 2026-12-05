@@ -13,7 +13,7 @@ import time
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, List, Optional, Dict, Any
+from typing import Any, Callable, Dict, List, Optional, cast
 
 import requests
 
@@ -114,7 +114,9 @@ class SkylightClient:
             timeout=15,
         )
         if resp.status_code >= 400:
-            raise SkylightAuthError(f"Skylight login failed ({resp.status_code}): check email and password")
+            raise SkylightAuthError(
+                f"Skylight login failed ({resp.status_code}): check email and password"
+            )
         location = resp.headers.get("Location", "")
         if "/auth/session/new" in location:
             # Bad credentials redirect back to the login form
@@ -140,18 +142,22 @@ class SkylightClient:
         # Step 3: exchange session cookie for authorization code (PKCE S256 is required)
         code_verifier = secrets.token_urlsafe(64)
         code_challenge = (
-            base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest()).rstrip(b"=").decode()
+            base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest())
+            .rstrip(b"=")
+            .decode()
         )
         state = secrets.token_hex(16)
-        authorize_url = f"{self.AUTH_BASE}/oauth/authorize?" + urllib.parse.urlencode({
-            "client_id": self.CLIENT_ID,
-            "redirect_uri": self.REDIRECT_URI,
-            "response_type": "code",
-            "scope": "everything",
-            "state": state,
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-        })
+        authorize_url = f"{self.AUTH_BASE}/oauth/authorize?" + urllib.parse.urlencode(
+            {
+                "client_id": self.CLIENT_ID,
+                "redirect_uri": self.REDIRECT_URI,
+                "response_type": "code",
+                "scope": "everything",
+                "state": state,
+                "code_challenge": code_challenge,
+                "code_challenge_method": "S256",
+            }
+        )
         resp = login_session.get(
             authorize_url,
             headers={"User-Agent": "SkylightMobile (web)"},
@@ -197,7 +203,9 @@ class SkylightClient:
                 r'<meta name="csrf-token" content="([^"]+)"', resp.text
             )
             if not match:
-                raise SkylightAuthError("Could not extract CSRF token from Skylight verification page")
+                raise SkylightAuthError(
+                    "Could not extract CSRF token from Skylight verification page"
+                )
 
             code = self._get_mfa_code()
             resp = login_session.post(
@@ -212,20 +220,28 @@ class SkylightClient:
                 timeout=15,
             )
             next_location = resp.headers.get("Location", "")
-            rejected = resp.status_code >= 400 or "/auth/mfa_challenge" in next_location or (
-                resp.status_code == 200 and 'name="code"' in resp.text
+            rejected = (
+                resp.status_code >= 400
+                or "/auth/mfa_challenge" in next_location
+                or (resp.status_code == 200 and 'name="code"' in resp.text)
             )
             if "/auth/session/new" in next_location:
-                raise SkylightAuthError("Skylight verification session expired; please log in again")
+                raise SkylightAuthError(
+                    "Skylight verification session expired; please log in again"
+                )
             if not rejected:
                 logger.info("Skylight verification code accepted")
                 return next_location
 
-            logger.warning(f"Skylight verification code rejected (attempt {attempt}/{self.MFA_MAX_ATTEMPTS})")
+            logger.warning(
+                f"Skylight verification code rejected (attempt {attempt}/{self.MFA_MAX_ATTEMPTS})"
+            )
             if attempt < self.MFA_MAX_ATTEMPTS:
                 print("❌ That code wasn't accepted. Please try again.")
                 if resp.status_code != 200:
-                    resp = login_session.get(form_url, headers={"User-Agent": "SkylightMobile (web)"}, timeout=15)
+                    resp = login_session.get(
+                        form_url, headers={"User-Agent": "SkylightMobile (web)"}, timeout=15
+                    )
 
         raise SkylightAuthError("Skylight verification failed: too many incorrect codes")
 
@@ -404,11 +420,12 @@ class SkylightClient:
 
             if not response.text.strip():
                 return {}
-            return response.json()
+            return cast(Dict[str, Any], response.json())
 
         except requests.exceptions.HTTPError as e:
-            logger.error(f"HTTP error {e.response.status_code}: {e}")
-            if hasattr(e.response, 'text'):
+            status = e.response.status_code if e.response is not None else "unknown"
+            logger.error(f"HTTP error {status}: {e}")
+            if e.response is not None:
                 logger.error(f"Response: {e.response.text}")
             raise
         except Exception as e:
@@ -511,7 +528,11 @@ class SkylightClient:
 
                     # Parse timestamp - try updated_at first, then created_at
                     timestamp = None
-                    updated_at = attributes.get("updated_at") or attributes.get("modified_at") or attributes.get("last_modified_at")
+                    updated_at = (
+                        attributes.get("updated_at")
+                        or attributes.get("modified_at")
+                        or attributes.get("last_modified_at")
+                    )
                     created_at = attributes.get("created_at")
 
                     # Prefer updated_at if available
@@ -528,7 +549,7 @@ class SkylightClient:
                     # Map Skylight's status to our checked boolean
                     # Based on DevTools: "completed" = checked, "pending" = unchecked
                     status = attributes.get("status", "pending")
-                    checked = (status == "completed")
+                    checked = status == "completed"
 
                     item = ListItem(
                         name=attributes.get("label", ""),  # Note: uses "label" not "name"
@@ -570,7 +591,7 @@ class SkylightClient:
             status = "completed" if checked else "pending"
 
             # Try different payload structures
-            payloads_to_try = [
+            payloads_to_try: List[Dict[str, Any]] = [
                 # Standard JSON:API format
                 {
                     "data": {
@@ -579,30 +600,22 @@ class SkylightClient:
                             "label": name,
                             "status": status,
                             "section": None,
-                            "position": 1
-                        }
+                            "position": 1,
+                        },
                     }
                 },
                 # Simplified format
-                {
-                    "list_item": {
-                        "label": name,
-                        "status": status
-                    }
-                },
+                {"list_item": {"label": name, "status": status}},
                 # Direct attributes
-                {
-                    "label": name,
-                    "status": status,
-                    "section": None,
-                    "position": 1
-                }
+                {"label": name, "status": status, "section": None, "position": 1},
             ]
 
             for i, data in enumerate(payloads_to_try):
                 try:
                     logger.debug(f"Trying payload format {i+1}: {data}")
-                    result = self._make_request("POST", f"/frames/{self.frame_id}/lists/{list_id}/list_items", data)
+                    result = self._make_request(
+                        "POST", f"/frames/{self.frame_id}/lists/{list_id}/list_items", data
+                    )
 
                     # Extract the created item ID from JSON:API response
                     created_item = result.get("data", {})
@@ -623,7 +636,13 @@ class SkylightClient:
             logger.error(f"Failed to add item to Skylight: {e}")
             raise
 
-    def update_item(self, skylight_id: str, checked: bool, name: Optional[str] = None, list_name: str = None) -> None:
+    def update_item(
+        self,
+        skylight_id: str,
+        checked: bool,
+        name: Optional[str] = None,
+        list_name: Optional[str] = None,
+    ) -> None:
         """
         Update item (checked status or name) using discovered PUT method with explicit status
 
@@ -634,7 +653,9 @@ class SkylightClient:
             list_name: Required list name for security (will not search all lists)
         """
         try:
-            logger.debug(f"Updating item in Skylight: {skylight_id} (checked={checked}, name={name})")
+            logger.debug(
+                f"Updating item in Skylight: {skylight_id} (checked={checked}, name={name})"
+            )
 
             if not list_name:
                 raise ValueError("list_name is required - will not search all lists for security")
@@ -694,7 +715,9 @@ class SkylightClient:
                 logger.debug("No items to delete")
                 return
 
-            logger.debug(f"Bulk removing {len(skylight_ids)} items from Skylight list '{list_name}': {skylight_ids}")
+            logger.debug(
+                f"Bulk removing {len(skylight_ids)} items from Skylight list '{list_name}': {skylight_ids}"
+            )
 
             if not list_name:
                 raise ValueError("list_name is required - will not search all lists for security")
@@ -725,13 +748,15 @@ class SkylightClient:
             payload = {"ids": valid_ids}
 
             self._make_request("DELETE", endpoint, payload)
-            logger.info(f"Bulk removed {len(valid_ids)} items from Skylight list '{list_name}': {valid_ids}")
+            logger.info(
+                f"Bulk removed {len(valid_ids)} items from Skylight list '{list_name}': {valid_ids}"
+            )
 
         except Exception as e:
             logger.error(f"Failed to bulk remove items from Skylight: {e}")
             raise
 
-    def remove_item(self, skylight_id: str, list_name: str = None) -> None:
+    def remove_item(self, skylight_id: str, list_name: str) -> None:
         """
         Remove single item from list (wrapper around bulk delete)
 
@@ -764,7 +789,9 @@ class SkylightClient:
 
             data = result.get("data", []) if isinstance(result, dict) else []
             included = result.get("included", []) if isinstance(result, dict) else []
-            meal_categories = {item["id"]: item for item in included if item.get("type") == "meal_category"}
+            meal_categories = {
+                item["id"]: item for item in included if item.get("type") == "meal_category"
+            }
             recipes: List[Dict[str, Any]] = []
 
             for item in data:
@@ -779,13 +806,15 @@ class SkylightClient:
                 if category_id and category_id in meal_categories:
                     category_label = meal_categories[category_id].get("attributes", {}).get("label")
 
-                recipes.append({
-                    "id": item.get("id"),
-                    "summary": attrs.get("summary") or "",
-                    "description": attrs.get("description") or "",
-                    "meal_category_id": category_id,
-                    "meal_category": category_label,
-                })
+                recipes.append(
+                    {
+                        "id": item.get("id"),
+                        "summary": attrs.get("summary") or "",
+                        "description": attrs.get("description") or "",
+                        "meal_category_id": category_id,
+                        "meal_category": category_label,
+                    }
+                )
 
             logger.info(f"Retrieved {len(recipes)} meal recipes from Skylight")
             return recipes
@@ -814,7 +843,7 @@ class SkylightClient:
             payload = {
                 "summary": summary,
                 "description": description,
-                "meal_category_id": meal_category_id
+                "meal_category_id": meal_category_id,
             }
 
             endpoint = f"/frames/{self.frame_id}/meals/recipes?include=meal_category"
@@ -830,7 +859,9 @@ class SkylightClient:
             logger.error(f"Failed to create meal recipe in Skylight: {e}")
             raise
 
-    def update_meal_recipe(self, recipe_id: str, summary: str, description: str, meal_type: str) -> None:
+    def update_meal_recipe(
+        self, recipe_id: str, summary: str, description: str, meal_type: str
+    ) -> None:
         """
         Update an existing meal recipe in Skylight.
 
@@ -848,7 +879,7 @@ class SkylightClient:
             payload = {
                 "summary": summary,
                 "description": description,
-                "meal_category_id": meal_category_id
+                "meal_category_id": meal_category_id,
             }
 
             endpoint = f"/frames/{self.frame_id}/meals/recipes/{recipe_id}?include=meal_category"
@@ -895,7 +926,9 @@ class SkylightClient:
             meals = []
 
             # Create lookup for included data
-            meal_categories = {item["id"]: item for item in included if item["type"] == "meal_category"}
+            meal_categories = {
+                item["id"]: item for item in included if item["type"] == "meal_category"
+            }
             meal_recipes = {item["id"]: item for item in included if item["type"] == "meal_recipe"}
 
             for item in data:
@@ -905,20 +938,30 @@ class SkylightClient:
 
                     # Get meal category info
                     meal_category_rel = relationships.get("meal_category", {})
-                    meal_category_data = meal_category_rel.get("data") if meal_category_rel else None
+                    meal_category_data = (
+                        meal_category_rel.get("data") if meal_category_rel else None
+                    )
                     meal_category_id = None
                     if meal_category_data:
                         if isinstance(meal_category_data, dict):
                             meal_category_id = meal_category_data.get("id")
                         elif isinstance(meal_category_data, list) and meal_category_data:
                             # Handle case where data is a list
-                            meal_category_id = meal_category_data[0].get("id") if isinstance(meal_category_data[0], dict) else None
+                            meal_category_id = (
+                                meal_category_data[0].get("id")
+                                if isinstance(meal_category_data[0], dict)
+                                else None
+                            )
                         else:
-                            logger.warning(f"Unexpected meal_category_data type: {type(meal_category_data)}")
+                            logger.warning(
+                                f"Unexpected meal_category_data type: {type(meal_category_data)}"
+                            )
 
                     meal_category_label = None
                     if meal_category_id and meal_category_id in meal_categories:
-                        meal_category_label = meal_categories[meal_category_id]["attributes"]["label"]
+                        meal_category_label = meal_categories[meal_category_id]["attributes"][
+                            "label"
+                        ]
 
                     # Get meal recipe info
                     meal_recipe_rel = relationships.get("meal_recipe", {})
@@ -929,9 +972,15 @@ class SkylightClient:
                             meal_recipe_id = meal_recipe_data.get("id")
                         elif isinstance(meal_recipe_data, list) and meal_recipe_data:
                             # Handle case where data is a list
-                            meal_recipe_id = meal_recipe_data[0].get("id") if isinstance(meal_recipe_data[0], dict) else None
+                            meal_recipe_id = (
+                                meal_recipe_data[0].get("id")
+                                if isinstance(meal_recipe_data[0], dict)
+                                else None
+                            )
                         else:
-                            logger.warning(f"Unexpected meal_recipe_data type: {type(meal_recipe_data)}")
+                            logger.warning(
+                                f"Unexpected meal_recipe_data type: {type(meal_recipe_data)}"
+                            )
 
                     meal_recipe_summary = None
                     if meal_recipe_id and meal_recipe_id in meal_recipes:
@@ -960,7 +1009,7 @@ class SkylightClient:
                         "note": attributes.get("note"),
                         "parsed_date": parsed_date,
                         "attributes": attributes,
-                        "relationships": relationships
+                        "relationships": relationships,
                     }
                     meals.append(meal_data)
 
@@ -1008,7 +1057,7 @@ class SkylightClient:
                 "note": note,
                 "rrule": None,
                 "description": description,
-                "saveToRecipeBox": False
+                "saveToRecipeBox": False,
             }
             # Skylight requires summary to be blank when meal_recipe_id is set.
             if meal_recipe_id:
@@ -1066,7 +1115,9 @@ class SkylightClient:
 
                 # Ensure item is a dictionary before calling .get()
                 if not isinstance(item, dict):
-                    logger.warning(f"Expected dict but got {type(item)} for categories item: {item}")
+                    logger.warning(
+                        f"Expected dict but got {type(item)} for categories item: {item}"
+                    )
                     continue
 
                 if item.get("type") == "meal_category":
@@ -1087,7 +1138,9 @@ class SkylightClient:
             # Map meal type to category
             meal_type_lower = meal_type.lower()
             if meal_type_lower in meal_categories:
-                logger.debug(f"Found exact match for meal type '{meal_type}': {meal_categories[meal_type_lower]}")
+                logger.debug(
+                    f"Found exact match for meal type '{meal_type}': {meal_categories[meal_type_lower]}"
+                )
                 return meal_categories[meal_type_lower]
 
             # Try some common mappings
@@ -1103,7 +1156,9 @@ class SkylightClient:
             # Use any available category as last resort
             default_id = list(meal_categories.values())[0]
             default_label = list(meal_categories.keys())[0]
-            logger.warning(f"Meal type '{meal_type}' not found, using available category '{default_label}' (ID: {default_id})")
+            logger.warning(
+                f"Meal type '{meal_type}' not found, using available category '{default_label}' (ID: {default_id})"
+            )
             return default_id
 
         except Exception as e:
@@ -1145,7 +1200,7 @@ class SkylightClient:
                 "note": note,
                 "rrule": None,
                 "description": description,
-                "saveToRecipeBox": False
+                "saveToRecipeBox": False,
             }
             # Skylight requires summary to be blank when meal_recipe_id is set.
             if meal_recipe_id:

@@ -19,6 +19,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Removed features go here
 
+## [0.0.8] - 2026-12-05
+
+### Changed
+- Formatted the codebase with black and pinned black to 26.x so CI formatting checks are stable
+- Added `types-PyYAML` and `types-psutil` to dev dependencies for type checking
+
+### Fixed
+- Fixed all mypy errors so the CI type-checking step passes
+- Fixed `PaprikaClient.remove_item` fallback calling `update_item` without the required list name
+- Fixed sorting of duplicate-name items when an item has no timestamp, which could raise `TypeError`
+- `StateManager` now raises a clear error when used after `close()` or when saving items without IDs
+
 ## [0.0.7] - 2026-05-03
 
 ### Added
