@@ -445,7 +445,7 @@ class WhiskSyncEngine:
         Returns:
             Dictionary of changes made, categorized by type
         """
-        changes = {
+        changes: Dict[str, List[str]] = {
             "paprika_created": [],
             "paprika_updated": [],
             "paprika_deleted": [],

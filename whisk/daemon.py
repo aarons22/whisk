@@ -11,11 +11,14 @@ import sys
 import time
 import logging
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import TYPE_CHECKING, Optional, Dict, Any
 import psutil
 from datetime import datetime, timezone
 
 from .config import WhiskConfig
+
+if TYPE_CHECKING:
+    from .multi_sync_engine import WhiskSyncEngine
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +43,7 @@ class DaemonManager:
         self.config = config
         self.config_dir = config_dir or Path.cwd()
         self.pid_file = self.config_dir / pid_file
-        self.sync_engine = None
+        self.sync_engine: Optional["WhiskSyncEngine"] = None
 
     def is_running(self) -> bool:
         """
@@ -248,7 +251,7 @@ class DaemonManager:
         from .multi_sync_engine import WhiskSyncEngine
 
         # Initialize sync engine
-        self.sync_engine = WhiskSyncEngine(self.config, self.config_dir)
+        sync_engine = self.sync_engine = WhiskSyncEngine(self.config, self.config_dir)
 
         sync_interval = self.config.sync_interval_seconds
         logger.info(f"Starting sync loop with {sync_interval}s intervals")
@@ -258,7 +261,7 @@ class DaemonManager:
                 logger.debug("Performing scheduled sync...")
 
                 # Perform sync of all enabled pairs
-                result = self.sync_engine.sync_all_pairs(dry_run=False)
+                result = sync_engine.sync_all_pairs(dry_run=False)
 
                 if result.success:
                     logger.info(

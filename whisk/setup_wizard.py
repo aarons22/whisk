@@ -92,8 +92,11 @@ class SetupWizard:
             sync_lunch=sync_config.get("sync_lunch", True),
             sync_dinner=sync_config.get("sync_dinner", True),
             sync_snacks=sync_config.get("sync_snacks", True),
-            **paprika_creds,
-            **skylight_creds,
+            paprika_email=paprika_creds["paprika_email"],
+            paprika_password=paprika_creds["paprika_password"],
+            skylight_email=skylight_creds["skylight_email"],
+            skylight_password=skylight_creds["skylight_password"],
+            skylight_frame_id=skylight_creds["skylight_frame_id"],
         )
 
         self.config_manager.save_config(config)
@@ -240,7 +243,7 @@ class SetupWizard:
             return {
                 "skylight_email": email,
                 "skylight_password": password,
-                "skylight_frame_id": frame_id,
+                "skylight_frame_id": str(frame_id or ""),
             }
 
     def _test_paprika_auth(self, email: str, password: str) -> bool:
@@ -340,7 +343,7 @@ class SetupWizard:
         self, paprika_lists: List[str], skylight_lists: List[str]
     ) -> List[ListPairConfig]:
         """Configure list pairs interactively"""
-        pairs = []
+        pairs: List[ListPairConfig] = []
 
         print("Create list pairs to sync between Paprika and Skylight:")
         print("Each pair syncs one Paprika list with one Skylight list.")

@@ -62,10 +62,16 @@ class ItemLink:
     id: Optional[int]
     paprika_item_id: int
     skylight_item_id: int
-    linked_at: datetime
+    linked_at: Optional[datetime]
     confidence_score: float = 1.0
     paprika_item: Optional[PaprikaItem] = None
     skylight_item: Optional[SkylightItem] = None
+
+    def require_items(self) -> Tuple[PaprikaItem, SkylightItem]:
+        """Return both linked items, raising if the link was loaded without them."""
+        if self.paprika_item is None or self.skylight_item is None:
+            raise ValueError(f"Item link {self.id} was loaded without its items")
+        return self.paprika_item, self.skylight_item
 
 
 @dataclass
@@ -91,15 +97,22 @@ class StateManager:
             db_path: Path to SQLite database file
         """
         self.db_path = Path(db_path)
-        self.conn: Optional[sqlite3.Connection] = None
+        self._conn: Optional[sqlite3.Connection] = None
         self._initialize_database()
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        """The open database connection (raises if the manager has been closed)."""
+        if self._conn is None:
+            raise RuntimeError("StateManager database connection is closed")
+        return self._conn
 
     def _initialize_database(self) -> None:
         """Initialize SQLite database with new 3-table schema"""
         try:
             logger.info(f"Initializing StateManager database at {self.db_path}")
 
-            self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
+            self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
             self.conn.row_factory = sqlite3.Row  # Enable dict-like access
             self.conn.execute("PRAGMA foreign_keys = ON")  # Enable foreign key constraints
 
@@ -326,9 +339,9 @@ class StateManager:
 
     def close(self) -> None:
         """Close database connection"""
-        if self.conn:
-            self.conn.close()
-            self.conn = None
+        if self._conn:
+            self._conn.close()
+            self._conn = None
             logger.info("StateManager database connection closed")
 
     def __enter__(self):
@@ -349,6 +362,8 @@ class StateManager:
         Returns:
             PaprikaItem with synthetic timestamps
         """
+        if not item.paprika_id:
+            raise ValueError(f"Paprika item {item.name!r} has no paprika_id")
         try:
             cursor = self.conn.cursor()
             now = datetime.now(timezone.utc)
@@ -470,6 +485,8 @@ class StateManager:
         Returns:
             SkylightItem with real timestamps
         """
+        if not item.skylight_id:
+            raise ValueError(f"Skylight item {item.name!r} has no skylight_id")
         try:
             cursor = self.conn.cursor()
 
@@ -560,7 +577,7 @@ class StateManager:
             logger.error(f"Failed to upsert Skylight item: {e}")
             raise
 
-    def mark_unseen_paprika_items_as_deleted(self, cutoff_time: datetime = None) -> int:
+    def mark_unseen_paprika_items_as_deleted(self, cutoff_time: Optional[datetime] = None) -> int:
         """
         Mark Paprika items not seen recently as potentially deleted
 
@@ -640,7 +657,10 @@ class StateManager:
             raise
 
     def create_item_link(
-        self, paprika_item_id: int, skylight_item_id: int, confidence_score: float = 1.0
+        self,
+        paprika_item_id: Optional[int],
+        skylight_item_id: Optional[int],
+        confidence_score: float = 1.0,
     ) -> ItemLink:
         """
         Create a link between Paprika and Skylight items
@@ -653,6 +673,8 @@ class StateManager:
         Returns:
             Created ItemLink
         """
+        if paprika_item_id is None or skylight_item_id is None:
+            raise ValueError("Cannot link items that have not been saved to the database")
         try:
             cursor = self.conn.cursor()
             now = datetime.now(timezone.utc)
@@ -813,8 +835,8 @@ class StateManager:
     def log_sync_operation(
         self,
         operation: str,
-        paprika_item_id: int = None,
-        skylight_item_id: int = None,
+        paprika_item_id: Optional[int] = None,
+        skylight_item_id: Optional[int] = None,
         details: str = "",
     ) -> None:
         """

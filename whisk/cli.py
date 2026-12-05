@@ -107,43 +107,45 @@ def cmd_sync(args) -> int:
             if args.dry_run:
                 print("📋 Dry run mode - no changes will be made")
 
-            result = sync_engine.sync_all_pairs(dry_run=args.dry_run)
+            multi_result = sync_engine.sync_all_pairs(dry_run=args.dry_run)
 
-            if result.success:
+            if multi_result.success:
                 print(
-                    f"✅ Sync completed: {result.successful_pairs}/{result.total_pairs} pairs successful"
+                    f"✅ Sync completed: {multi_result.successful_pairs}/{multi_result.total_pairs} pairs successful"
                 )
 
-                if result.total_changes > 0:
-                    print(f"   {result.total_changes} total changes made")
+                if multi_result.total_changes > 0:
+                    print(f"   {multi_result.total_changes} total changes made")
                     if args.dry_run:
                         print("   (Dry run - changes were simulated)")
 
                 # Show meal sync results if available
-                if result.meal_sync_result:
-                    meal_changes = result.get_total_meal_changes()
+                if multi_result.meal_sync_result:
+                    meal_changes = multi_result.get_total_meal_changes()
                     if meal_changes > 0:
                         print(
-                            f"   📅 Meals: {result.meal_sync_result.meals_created.__len__()} created, "
-                            f"{result.meal_sync_result.meals_updated.__len__()} updated, "
-                            f"{result.meal_sync_result.meals_deleted.__len__()} deleted"
+                            f"   📅 Meals: {multi_result.meal_sync_result.meals_created.__len__()} created, "
+                            f"{multi_result.meal_sync_result.meals_updated.__len__()} updated, "
+                            f"{multi_result.meal_sync_result.meals_deleted.__len__()} deleted"
                         )
                     else:
                         print(f"   📅 Meals: No changes needed")
                 elif config.meal_sync_enabled:
                     print(f"   📅 Meals: Sync disabled")
 
-                if result.total_conflicts_resolved > 0:
-                    print(f"   {result.total_conflicts_resolved} conflicts resolved")
+                if multi_result.total_conflicts_resolved > 0:
+                    print(f"   {multi_result.total_conflicts_resolved} conflicts resolved")
 
-                if result.failed_pairs > 0:
-                    print(f"⚠️  {result.failed_pairs} pairs had errors:")
-                    for error in result.errors:
+                if multi_result.failed_pairs > 0:
+                    print(f"⚠️  {multi_result.failed_pairs} pairs had errors:")
+                    for error in multi_result.errors:
                         print(f"     {error}")
                 return 0
             else:
-                print(f"❌ Sync failed: {result.failed_pairs}/{result.total_pairs} pairs failed")
-                for error in result.errors:
+                print(
+                    f"❌ Sync failed: {multi_result.failed_pairs}/{multi_result.total_pairs} pairs failed"
+                )
+                for error in multi_result.errors:
                     print(f"   {error}")
                 return 1
 
@@ -311,15 +313,15 @@ def cmd_lists(args) -> int:
             from .skylight_client import SkylightClient
 
             skylight_token_cache = config_manager.config_dir / config.skylight_token_cache
-            client = SkylightClient(
+            skylight_client = SkylightClient(
                 config.skylight_email,
                 config.skylight_password,
                 config.skylight_frame_id,
                 str(skylight_token_cache),
             )
-            client.authenticate()
+            skylight_client.authenticate()
 
-            lists = client.get_lists()
+            lists = skylight_client.get_lists()
             shopping_lists = [
                 lst for lst in lists if lst.get("attributes", {}).get("kind") == "shopping"
             ]
@@ -374,8 +376,8 @@ def cmd_lists(args) -> int:
                 # Fall back to basic display
                 logger.debug(f"Could not get pair status: {e}")
                 for i, pair in enumerate(config.list_pairs, 1):
-                    status = "✅" if pair.enabled else "❌"
-                    print(f"  {i}. {status} {pair.paprika_list} ↔ {pair.skylight_list}")
+                    status_icon = "✅" if pair.enabled else "❌"
+                    print(f"  {i}. {status_icon} {pair.paprika_list} ↔ {pair.skylight_list}")
 
             return 0
 

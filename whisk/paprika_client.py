@@ -5,7 +5,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional, Dict, Any
+from typing import Any, Dict, List, Optional, Union, cast
 
 import requests
 
@@ -65,7 +65,7 @@ class PaprikaClient:
             self._cache_token()
 
         except requests.exceptions.HTTPError as e:
-            if e.response.status_code == 401:
+            if e.response is not None and e.response.status_code == 401:
                 logger.error("Invalid Paprika credentials")
             else:
                 logger.error(f"HTTP error during authentication: {e}")
@@ -135,7 +135,7 @@ class PaprikaClient:
         self,
         method: str,
         endpoint: str,
-        data: Optional[Dict[str, Any]] = None,
+        data: Optional[Union[Dict[str, Any], List[Any]]] = None,
         gzip_form_data: bool = False,
     ) -> Dict[str, Any]:
         """
@@ -205,10 +205,11 @@ class PaprikaClient:
                 except Exception as e:
                     logger.debug(f"Failed to decompress gzip (might not be compressed): {e}")
 
-            return json.loads(content)
+            return cast(Dict[str, Any], json.loads(content))
 
         except requests.exceptions.HTTPError as e:
-            logger.error(f"HTTP error {e.response.status_code}: {e}")
+            status = e.response.status_code if e.response is not None else "unknown"
+            logger.error(f"HTTP error {status}: {e}")
             raise
         except Exception as e:
             logger.error(f"Request failed: {e}")
@@ -420,7 +421,7 @@ class PaprikaClient:
             logger.error(f"Failed to update item in Paprika: {e}")
             raise
 
-    def remove_item(self, paprika_id: str) -> None:
+    def remove_item(self, paprika_id: str, list_name: str) -> None:
         """
         Remove item from grocery list
 
@@ -430,6 +431,7 @@ class PaprikaClient:
 
         Args:
             paprika_id: Paprika UID of the item to remove
+            list_name: Name of the grocery list containing the item
         """
         try:
             logger.debug(f"Removing item from Paprika: {paprika_id}")
@@ -440,13 +442,13 @@ class PaprikaClient:
                 logger.info(f"Removed item from Paprika: {paprika_id}")
                 return
             except requests.exceptions.HTTPError as e:
-                if e.response.status_code != 404:
+                if e.response is None or e.response.status_code != 404:
                     raise
 
             # DELETE endpoint might not be supported, fallback approach:
             # Set purchased=True and order_flag very high to "hide" it
             logger.debug("DELETE endpoint not supported, using update workaround")
-            self.update_item(paprika_id, checked=True)
+            self.update_item(paprika_id, checked=True, list_name=list_name)
             logger.info(f"Marked item as purchased in Paprika: {paprika_id}")
 
         except Exception as e:
@@ -566,7 +568,7 @@ class PaprikaClient:
             recipe = result.get("result")
             if not recipe:
                 raise Exception(f"No recipe result returned for UID {recipe_uid}")
-            return recipe
+            return cast(Dict[str, Any], recipe)
 
         except Exception as e:
             logger.error(f"Failed to get recipe details from Paprika ({recipe_uid}): {e}")

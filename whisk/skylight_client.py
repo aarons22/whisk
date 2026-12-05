@@ -8,7 +8,7 @@ import time
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional, Dict, Any
+from typing import Any, Dict, List, Optional, cast
 
 import requests
 
@@ -254,11 +254,12 @@ class SkylightClient:
 
             if not response.text.strip():
                 return {}
-            return response.json()
+            return cast(Dict[str, Any], response.json())
 
         except requests.exceptions.HTTPError as e:
-            logger.error(f"HTTP error {e.response.status_code}: {e}")
-            if hasattr(e.response, "text"):
+            status = e.response.status_code if e.response is not None else "unknown"
+            logger.error(f"HTTP error {status}: {e}")
+            if e.response is not None:
                 logger.error(f"Response: {e.response.text}")
             raise
         except Exception as e:
@@ -424,7 +425,7 @@ class SkylightClient:
             status = "completed" if checked else "pending"
 
             # Try different payload structures
-            payloads_to_try = [
+            payloads_to_try: List[Dict[str, Any]] = [
                 # Standard JSON:API format
                 {
                     "data": {
@@ -470,7 +471,11 @@ class SkylightClient:
             raise
 
     def update_item(
-        self, skylight_id: str, checked: bool, name: Optional[str] = None, list_name: str = None
+        self,
+        skylight_id: str,
+        checked: bool,
+        name: Optional[str] = None,
+        list_name: Optional[str] = None,
     ) -> None:
         """
         Update item (checked status or name) using discovered PUT method with explicit status
@@ -585,7 +590,7 @@ class SkylightClient:
             logger.error(f"Failed to bulk remove items from Skylight: {e}")
             raise
 
-    def remove_item(self, skylight_id: str, list_name: str = None) -> None:
+    def remove_item(self, skylight_id: str, list_name: str) -> None:
         """
         Remove single item from list (wrapper around bulk delete)
 

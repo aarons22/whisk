@@ -6,7 +6,7 @@ Paprika is the authoritative source for all meal and recipe data.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -25,19 +25,11 @@ class MealSyncResult:
 
     success: bool = False
     error: Optional[str] = None
-    meals_created: List[str] = None
-    meals_updated: List[str] = None
-    meals_deleted: List[str] = None
+    meals_created: List[str] = field(default_factory=list)
+    meals_updated: List[str] = field(default_factory=list)
+    meals_deleted: List[str] = field(default_factory=list)
     sync_duration: float = 0.0
     total_meals_processed: int = 0
-
-    def __post_init__(self):
-        if self.meals_created is None:
-            self.meals_created = []
-        if self.meals_updated is None:
-            self.meals_updated = []
-        if self.meals_deleted is None:
-            self.meals_deleted = []
 
     def get_total_changes(self) -> int:
         """Get total number of changes made."""
@@ -256,6 +248,7 @@ class MealSyncEngine:
                 )
                 recipe_links[recipe_uid] = link
 
+            assert link is not None  # set above when missing or stale
             meal.skylight_recipe_id = link.skylight_recipe_id
             meal.paprika_recipe_hash = paprika_hash
 
@@ -317,7 +310,7 @@ class MealSyncEngine:
         skylight_by_id = {meal.skylight_id: meal for meal in skylight_meals if meal.skylight_id}
 
         for meal in paprika_meals:
-            prior = persisted_meals.get(meal.paprika_id)
+            prior = persisted_meals.get(meal.paprika_id) if meal.paprika_id else None
             linked_skylight_id = prior.get("linked_skylight_id") if prior else None
             existing_skylight = (
                 skylight_by_id.get(linked_skylight_id) if linked_skylight_id else None

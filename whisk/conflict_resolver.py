@@ -38,7 +38,7 @@ class ConflictResolver:
         state_manager: StateManager,
         paprika_client: PaprikaClient,
         skylight_client: SkylightClient,
-        config: dict = None,
+        config: Optional[dict] = None,
     ):
         """
         Initialize ConflictResolver
@@ -59,7 +59,7 @@ class ConflictResolver:
         self.dry_run = self.config.get("dry_run", False)
 
         # Store pre-sync state for change detection
-        self._pre_sync_states = {}
+        self._pre_sync_states: Dict[Tuple[str, str], Dict[str, Any]] = {}
 
         logger.info("ConflictResolver initialized with newest wins strategy")
 
@@ -119,8 +119,7 @@ class ConflictResolver:
 
         # DEBUG: Log details about each conflict
         for i, conflict in enumerate(conflicts):
-            p_item = conflict.paprika_item
-            s_item = conflict.skylight_item
+            p_item, s_item = conflict.require_items()
             logger.info(
                 f"  Conflict {i+1}: '{p_item.name}' - Paprika={p_item.checked}, Skylight={s_item.checked}"
             )
@@ -152,7 +151,8 @@ class ConflictResolver:
 
             except Exception as e:
                 logger.error(
-                    f"❌ Failed to resolve conflict for item {conflict.paprika_item.name}: {e}"
+                    f"❌ Failed to resolve conflict for item "
+                    f"{conflict.paprika_item.name if conflict.paprika_item else conflict.paprika_item_id}: {e}"
                 )
                 # Continue with other conflicts
 
@@ -173,8 +173,7 @@ class ConflictResolver:
         Returns:
             ConflictResolution result
         """
-        p_item = conflict.paprika_item
-        s_item = conflict.skylight_item
+        p_item, s_item = conflict.require_items()
 
         logger.debug(
             f"Resolving conflict for '{p_item.name}': "
@@ -445,8 +444,7 @@ class ConflictResolver:
 
             conflict_details = []
             for conflict in conflicts:
-                p_item = conflict.paprika_item
-                s_item = conflict.skylight_item
+                p_item, s_item = conflict.require_items()
 
                 if p_item.checked and not s_item.checked:
                     paprika_true_conflicts += 1

@@ -150,7 +150,11 @@ class ConfigManager:
             sync_lunch=yaml_data.get("sync_lunch", True),
             sync_dinner=yaml_data.get("sync_dinner", True),
             sync_snacks=yaml_data.get("sync_snacks", True),
-            **credentials,
+            paprika_email=credentials["paprika_email"],
+            paprika_password=credentials["paprika_password"],
+            skylight_email=credentials["skylight_email"],
+            skylight_password=credentials["skylight_password"],
+            skylight_frame_id=credentials["skylight_frame_id"],
         )
 
         # Check if we have either list pairs or meal sync enabled

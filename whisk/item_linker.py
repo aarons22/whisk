@@ -1,13 +1,19 @@
 """Item linking algorithm with fuzzy matching for duplicate name handling"""
 
 import logging
-from typing import List, Tuple, Optional
+from datetime import datetime
+from typing import Dict, List, Tuple, Optional
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from .state_manager import StateManager, PaprikaItem, SkylightItem
 
 logger = logging.getLogger(__name__)
+
+
+def _sort_timestamp(ts: Optional[datetime]) -> float:
+    """Sort key for optional timestamps; items without one sort as oldest."""
+    return ts.timestamp() if ts else 0.0
 
 
 @dataclass
@@ -26,7 +32,7 @@ class ItemLinker:
     and fuzzy matching scenarios
     """
 
-    def __init__(self, state_manager: StateManager, config: dict = None):
+    def __init__(self, state_manager: StateManager, config: Optional[dict] = None):
         """
         Initialize ItemLinker
 
@@ -124,19 +130,19 @@ class ItemLinker:
         matches = []
 
         # Group items by normalized name
-        paprika_by_name = {}
+        paprika_by_name: Dict[str, List[PaprikaItem]] = {}
         for item in paprika_items:
             name_key = self._normalize_name(item.name)
             if name_key not in paprika_by_name:
                 paprika_by_name[name_key] = []
             paprika_by_name[name_key].append(item)
 
-        skylight_by_name = {}
-        for item in skylight_items:
-            name_key = self._normalize_name(item.name)
+        skylight_by_name: Dict[str, List[SkylightItem]] = {}
+        for s_item in skylight_items:
+            name_key = self._normalize_name(s_item.name)
             if name_key not in skylight_by_name:
                 skylight_by_name[name_key] = []
-            skylight_by_name[name_key].append(item)
+            skylight_by_name[name_key].append(s_item)
 
         # Find exact matches
         for name_key in paprika_by_name:
@@ -222,7 +228,7 @@ class ItemLinker:
                 )
 
         # Remove duplicate Skylight matches (keep highest confidence)
-        unique_matches = {}
+        unique_matches: Dict[Optional[int], ItemMatch] = {}
         for match in matches:
             skylight_id = match.skylight_item.id
             if (
@@ -250,11 +256,13 @@ class ItemLinker:
 
         # Sort by timestamps (most recent first)
         paprika_sorted = sorted(
-            paprika_group, key=lambda x: x.last_modified_at or x.created_at, reverse=True
+            paprika_group,
+            key=lambda x: _sort_timestamp(x.last_modified_at or x.created_at),
+            reverse=True,
         )
         skylight_sorted = sorted(
             skylight_group,
-            key=lambda x: x.skylight_updated_at or x.skylight_created_at,
+            key=lambda x: _sort_timestamp(x.skylight_updated_at or x.skylight_created_at),
             reverse=True,
         )
 
@@ -371,8 +379,8 @@ class ItemLinker:
                 paprika_names[name_key] += 1
 
             skylight_names = {}
-            for item in unlinked_skylight:
-                name_key = self._normalize_name(item.name)
+            for s_item in unlinked_skylight:
+                name_key = self._normalize_name(s_item.name)
                 if name_key not in skylight_names:
                     skylight_names[name_key] = 0
                 skylight_names[name_key] += 1
