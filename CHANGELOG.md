@@ -19,6 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Removed features go here
 
+## [0.0.9] - 2026-12-05
+
+### Added
+- Support for Skylight accounts with emailed 2FA verification codes during login
+- `mfa_code_provider` option on `SkylightClient` so callers can supply the verification code
+
+### Fixed
+- Fixed Skylight login: `/oauth/authorize` now requires PKCE (`code_challenge` with S256) and `state` (#6)
+- The background daemon no longer attempts a full login for 2FA accounts without a terminal, which would trigger a verification email on every sync
+- `whisk setup` now shows the real Skylight login error and keeps any existing token when login fails
+
 ## [0.0.8] - 2026-12-05
 
 ### Changed
