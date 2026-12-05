@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ConflictResolution:
     """Result of conflict resolution"""
+
     paprika_item_id: int
     skylight_item_id: int
     item_name: str
@@ -32,10 +33,13 @@ class ConflictResolver:
     Handles conflicts between Paprika and Skylight items using configurable strategies
     """
 
-    def __init__(self, state_manager: StateManager,
-                 paprika_client: PaprikaClient,
-                 skylight_client: SkylightClient,
-                 config: dict = None):
+    def __init__(
+        self,
+        state_manager: StateManager,
+        paprika_client: PaprikaClient,
+        skylight_client: SkylightClient,
+        config: Optional[dict] = None,
+    ):
         """
         Initialize ConflictResolver
 
@@ -51,11 +55,11 @@ class ConflictResolver:
         self.config = config or {}
 
         # Configuration options
-        self.timestamp_tolerance_seconds = self.config.get('timestamp_tolerance_seconds', 60)
-        self.dry_run = self.config.get('dry_run', False)
+        self.timestamp_tolerance_seconds = self.config.get("timestamp_tolerance_seconds", 60)
+        self.dry_run = self.config.get("dry_run", False)
 
         # Store pre-sync state for change detection
-        self._pre_sync_states = {}
+        self._pre_sync_states: Dict[Tuple[str, str], Dict[str, Any]] = {}
 
         logger.info("ConflictResolver initialized with newest wins strategy")
 
@@ -73,11 +77,11 @@ class ConflictResolver:
 
             captured_count = 0
             for row in cursor.fetchall():
-                key = (row['paprika_id'], row['skylight_id'])
+                key = (row["paprika_id"], row["skylight_id"])
                 self._pre_sync_states[key] = {
-                    'paprika_checked': bool(row['paprika_checked']),
-                    'skylight_checked': bool(row['skylight_checked']),
-                    'name': row['name']
+                    "paprika_checked": bool(row["paprika_checked"]),
+                    "skylight_checked": bool(row["skylight_checked"]),
+                    "name": row["name"],
                 }
                 captured_count += 1
 
@@ -86,14 +90,17 @@ class ConflictResolver:
                 # Show a sample for debugging
                 sample_items = list(self._pre_sync_states.items())[:3]
                 for key, state in sample_items:
-                    logger.debug(f"  Sample: {state['name']} - P:{state['paprika_checked']}, S:{state['skylight_checked']}")
+                    logger.debug(
+                        f"  Sample: {state['name']} - P:{state['paprika_checked']}, S:{state['skylight_checked']}"
+                    )
 
         except Exception as e:
             logger.error(f"Failed to capture pre-sync states: {e}")
             self._pre_sync_states = {}
 
-    def resolve_all_conflicts(self, paprika_list_name: str,
-                             skylight_list_name: str) -> List[ConflictResolution]:
+    def resolve_all_conflicts(
+        self, paprika_list_name: str, skylight_list_name: str
+    ) -> List[ConflictResolution]:
         """
         Resolve all conflicts between linked items
 
@@ -112,9 +119,10 @@ class ConflictResolver:
 
         # DEBUG: Log details about each conflict
         for i, conflict in enumerate(conflicts):
-            p_item = conflict.paprika_item
-            s_item = conflict.skylight_item
-            logger.info(f"  Conflict {i+1}: '{p_item.name}' - Paprika={p_item.checked}, Skylight={s_item.checked}")
+            p_item, s_item = conflict.require_items()
+            logger.info(
+                f"  Conflict {i+1}: '{p_item.name}' - Paprika={p_item.checked}, Skylight={s_item.checked}"
+            )
 
         if not conflicts:
             return []
@@ -129,26 +137,31 @@ class ConflictResolver:
 
                 # Log the resolution
                 self.state.log_sync_operation(
-                    'CONFLICT',
+                    "CONFLICT",
                     paprika_item_id=conflict.paprika_item_id,
                     skylight_item_id=conflict.skylight_item_id,
                     details=f"Resolved conflict: {resolution.winner} wins, "
-                           f"action: {resolution.action_taken}"
+                    f"action: {resolution.action_taken}",
                 )
 
-                logger.info(f"✅ Resolved conflict for '{resolution.item_name}': "
-                           f"{resolution.winner} wins ({resolution.action_taken})")
+                logger.info(
+                    f"✅ Resolved conflict for '{resolution.item_name}': "
+                    f"{resolution.winner} wins ({resolution.action_taken})"
+                )
 
             except Exception as e:
-                logger.error(f"❌ Failed to resolve conflict for item {conflict.paprika_item.name}: {e}")
+                logger.error(
+                    f"❌ Failed to resolve conflict for item "
+                    f"{conflict.paprika_item.name if conflict.paprika_item else conflict.paprika_item_id}: {e}"
+                )
                 # Continue with other conflicts
 
         logger.info(f"Successfully resolved {len(resolutions)}/{len(conflicts)} conflicts")
         return resolutions
 
-    def _resolve_single_conflict(self, conflict: ItemLink,
-                                paprika_list_name: str,
-                                skylight_list_name: str) -> ConflictResolution:
+    def _resolve_single_conflict(
+        self, conflict: ItemLink, paprika_list_name: str, skylight_list_name: str
+    ) -> ConflictResolution:
         """
         Resolve a single conflict using the configured strategy
 
@@ -160,21 +173,19 @@ class ConflictResolver:
         Returns:
             ConflictResolution result
         """
-        p_item = conflict.paprika_item
-        s_item = conflict.skylight_item
+        p_item, s_item = conflict.require_items()
 
-        logger.debug(f"Resolving conflict for '{p_item.name}': "
-                    f"Paprika={p_item.checked}, Skylight={s_item.checked}")
+        logger.debug(
+            f"Resolving conflict for '{p_item.name}': "
+            f"Paprika={p_item.checked}, Skylight={s_item.checked}"
+        )
 
         # Determine winner based on strategy
         winner, action, confidence = self._determine_winner(p_item, s_item)
 
         # Apply the resolution
         if not self.dry_run:
-            self._apply_resolution(
-                winner, p_item, s_item,
-                paprika_list_name, skylight_list_name
-            )
+            self._apply_resolution(winner, p_item, s_item, paprika_list_name, skylight_list_name)
 
         return ConflictResolution(
             paprika_item_id=conflict.paprika_item_id,
@@ -186,7 +197,7 @@ class ConflictResolver:
             action_taken=action,
             confidence=confidence,
             paprika_timestamp=p_item.last_modified_at,
-            skylight_timestamp=s_item.skylight_updated_at
+            skylight_timestamp=s_item.skylight_updated_at,
         )
 
     def _determine_winner(self, p_item, s_item) -> Tuple[str, str, float]:
@@ -248,9 +259,11 @@ class ConflictResolver:
             time_diff = (p_timestamp - s_timestamp).total_seconds()
 
             # DEBUG: Log actual timestamps for debugging
-            logger.debug(f"Timestamp comparison for '{p_item.name}': "
-                        f"Paprika={p_timestamp}, Skylight={s_timestamp}, "
-                        f"diff={time_diff:.1f}s")
+            logger.debug(
+                f"Timestamp comparison for '{p_item.name}': "
+                f"Paprika={p_timestamp}, Skylight={s_timestamp}, "
+                f"diff={time_diff:.1f}s"
+            )
 
             if abs(time_diff) <= self.timestamp_tolerance_seconds:
                 # Timestamps are very close - favor the change detection over timestamp comparison
@@ -282,50 +295,61 @@ class ConflictResolver:
             key = (p_item.paprika_id, s_item.skylight_id)
             pre_sync_state = self._pre_sync_states.get(key)
 
-            logger.debug(f"🔍 Change detection for '{p_item.name}': key={key}, has_state={pre_sync_state is not None}")
+            logger.debug(
+                f"🔍 Change detection for '{p_item.name}': key={key}, has_state={pre_sync_state is not None}"
+            )
 
             if not pre_sync_state:
                 logger.debug(f"No pre-sync state found for {p_item.name} (key: {key})")
-                logger.debug(f"Available keys: {list(self._pre_sync_states.keys())[:5]}...")  # Show first 5
+                logger.debug(
+                    f"Available keys: {list(self._pre_sync_states.keys())[:5]}..."
+                )  # Show first 5
                 return None
 
             # Get the states before sync started
-            last_paprika_checked = pre_sync_state['paprika_checked']
-            last_skylight_checked = pre_sync_state['skylight_checked']
+            last_paprika_checked = pre_sync_state["paprika_checked"]
+            last_skylight_checked = pre_sync_state["skylight_checked"]
 
             # Current states
             current_paprika_checked = p_item.checked
             current_skylight_checked = s_item.checked
 
             # Detect changes from pre-sync state
-            paprika_changed = (last_paprika_checked != current_paprika_checked)
-            skylight_changed = (last_skylight_checked != current_skylight_checked)
+            paprika_changed = last_paprika_checked != current_paprika_checked
+            skylight_changed = last_skylight_checked != current_skylight_checked
 
-            logger.info(f"🔍 Change detection for '{p_item.name}': "
-                       f"Paprika {last_paprika_checked}→{current_paprika_checked} (changed={paprika_changed}), "
-                       f"Skylight {last_skylight_checked}→{current_skylight_checked} (changed={skylight_changed})")
+            logger.info(
+                f"🔍 Change detection for '{p_item.name}': "
+                f"Paprika {last_paprika_checked}→{current_paprika_checked} (changed={paprika_changed}), "
+                f"Skylight {last_skylight_checked}→{current_skylight_checked} (changed={skylight_changed})"
+            )
 
             if skylight_changed and not paprika_changed:
                 logger.info(f"🎯 SKYLIGHT CHANGED: '{p_item.name}' - Skylight should win!")
                 return ("skylight", 0.95)  # High confidence - only Skylight changed
             elif paprika_changed and not skylight_changed:
                 logger.info(f"🎯 PAPRIKA CHANGED: '{p_item.name}' - Paprika should win!")
-                return ("paprika", 0.95)   # High confidence - only Paprika changed
+                return ("paprika", 0.95)  # High confidence - only Paprika changed
             elif paprika_changed and skylight_changed:
                 # Both changed - can't determine source, fall back to timestamps
-                logger.info(f"🤔 Both systems changed for '{p_item.name}', falling back to timestamps")
+                logger.info(
+                    f"🤔 Both systems changed for '{p_item.name}', falling back to timestamps"
+                )
                 return None
             else:
                 # Neither changed according to our records - this shouldn't happen in a conflict
-                logger.warning(f"⚠️ Conflict detected but no changes found for '{p_item.name}' - this is unexpected!")
+                logger.warning(
+                    f"⚠️ Conflict detected but no changes found for '{p_item.name}' - this is unexpected!"
+                )
                 return None
 
         except Exception as e:
             logger.error(f"Error detecting change source for {p_item.name}: {e}")
             return None
 
-    def _apply_resolution(self, winner: str, p_item, s_item,
-                         paprika_list_name: str, skylight_list_name: str) -> None:
+    def _apply_resolution(
+        self, winner: str, p_item, s_item, paprika_list_name: str, skylight_list_name: str
+    ) -> None:
         """
         Apply the conflict resolution by updating the losing system
 
@@ -339,7 +363,9 @@ class ConflictResolver:
         try:
             if winner.startswith("Paprika"):
                 # Paprika wins - update Skylight
-                self.skylight.update_item(s_item.skylight_id, p_item.checked, list_name=skylight_list_name)
+                self.skylight.update_item(
+                    s_item.skylight_id, p_item.checked, list_name=skylight_list_name
+                )
                 logger.debug(f"Updated Skylight item {s_item.name} to checked={p_item.checked}")
 
                 # IMPORTANT: Update our database record for Skylight to reflect the change
@@ -348,7 +374,9 @@ class ConflictResolver:
 
             elif winner.startswith("Skylight"):
                 # Skylight wins - update Paprika
-                self.paprika.update_item(p_item.paprika_id, s_item.checked, list_name=paprika_list_name)
+                self.paprika.update_item(
+                    p_item.paprika_id, s_item.checked, list_name=paprika_list_name
+                )
                 logger.debug(f"Updated Paprika item {p_item.name} to checked={s_item.checked}")
 
                 # IMPORTANT: Update our database record for Paprika to reflect the change
@@ -366,13 +394,18 @@ class ConflictResolver:
         """Update Skylight item's checked state in our database"""
         try:
             cursor = self.state.conn.cursor()
-            cursor.execute("""
+            cursor.execute(
+                """
                 UPDATE skylight_items
                 SET checked = ?
                 WHERE skylight_id = ?
-            """, (new_checked_state, skylight_id))
+            """,
+                (new_checked_state, skylight_id),
+            )
             self.state.conn.commit()
-            logger.debug(f"Updated Skylight database state: {skylight_id} checked={new_checked_state}")
+            logger.debug(
+                f"Updated Skylight database state: {skylight_id} checked={new_checked_state}"
+            )
         except Exception as e:
             logger.error(f"Failed to update Skylight database state: {e}")
 
@@ -380,13 +413,18 @@ class ConflictResolver:
         """Update Paprika item's checked state in our database"""
         try:
             cursor = self.state.conn.cursor()
-            cursor.execute("""
+            cursor.execute(
+                """
                 UPDATE paprika_items
                 SET checked = ?
                 WHERE paprika_id = ?
-            """, (new_checked_state, paprika_id))
+            """,
+                (new_checked_state, paprika_id),
+            )
             self.state.conn.commit()
-            logger.debug(f"Updated Paprika database state: {paprika_id} checked={new_checked_state}")
+            logger.debug(
+                f"Updated Paprika database state: {paprika_id} checked={new_checked_state}"
+            )
         except Exception as e:
             logger.error(f"Failed to update Paprika database state: {e}")
 
@@ -406,8 +444,7 @@ class ConflictResolver:
 
             conflict_details = []
             for conflict in conflicts:
-                p_item = conflict.paprika_item
-                s_item = conflict.skylight_item
+                p_item, s_item = conflict.require_items()
 
                 if p_item.checked and not s_item.checked:
                     paprika_true_conflicts += 1
@@ -417,28 +454,30 @@ class ConflictResolver:
                 # Predict resolution
                 winner, action, confidence = self._determine_winner(p_item, s_item)
 
-                conflict_details.append({
-                    'item_name': p_item.name,
-                    'paprika_checked': p_item.checked,
-                    'skylight_checked': s_item.checked,
-                    'predicted_winner': winner,
-                    'predicted_action': action,
-                    'confidence': confidence,
-                    'link_confidence': conflict.confidence_score
-                })
+                conflict_details.append(
+                    {
+                        "item_name": p_item.name,
+                        "paprika_checked": p_item.checked,
+                        "skylight_checked": s_item.checked,
+                        "predicted_winner": winner,
+                        "predicted_action": action,
+                        "confidence": confidence,
+                        "link_confidence": conflict.confidence_score,
+                    }
+                )
 
             return {
-                'total_conflicts': len(conflicts),
-                'paprika_checked_conflicts': paprika_true_conflicts,
-                'skylight_checked_conflicts': skylight_true_conflicts,
-                'strategy': 'newest_wins',
-                'dry_run': self.dry_run,
-                'conflict_details': conflict_details
+                "total_conflicts": len(conflicts),
+                "paprika_checked_conflicts": paprika_true_conflicts,
+                "skylight_checked_conflicts": skylight_true_conflicts,
+                "strategy": "newest_wins",
+                "dry_run": self.dry_run,
+                "conflict_details": conflict_details,
             }
 
         except Exception as e:
             logger.error(f"Failed to get conflict summary: {e}")
-            return {'error': str(e)}
+            return {"error": str(e)}
 
     def set_dry_run(self, dry_run: bool) -> None:
         """
@@ -451,10 +490,10 @@ class ConflictResolver:
         logger.info(f"Set dry-run mode to {dry_run}")
         logger.info(f"Set dry-run mode to {dry_run}")
 
+
 # Utility function for configuration
 def create_conflict_resolver_config(
-    timestamp_tolerance_seconds: int = 60,
-    dry_run: bool = False
+    timestamp_tolerance_seconds: int = 60, dry_run: bool = False
 ) -> dict:
     """
     Create a configuration dictionary for ConflictResolver
@@ -466,7 +505,4 @@ def create_conflict_resolver_config(
     Returns:
         Configuration dictionary
     """
-    return {
-        'timestamp_tolerance_seconds': timestamp_tolerance_seconds,
-        'dry_run': dry_run
-    }
+    return {"timestamp_tolerance_seconds": timestamp_tolerance_seconds, "dry_run": dry_run}

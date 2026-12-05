@@ -21,8 +21,8 @@ def setup_logging(level: str = "INFO") -> None:
     """Setup basic logging for CLI commands"""
     logging.basicConfig(
         level=getattr(logging, level.upper()),
-        format='%(asctime)s - %(levelname)s - %(message)s',
-        datefmt='%H:%M:%S'
+        format="%(asctime)s - %(levelname)s - %(message)s",
+        datefmt="%H:%M:%S",
     )
 
 
@@ -64,14 +64,14 @@ def cmd_sync(args) -> int:
                     print(f"  {i}. {status} {pair.paprika_list} ↔ {pair.skylight_list}")
                 return 1
 
-            print(f"🔄 Syncing list pair: {matching_pair.paprika_list} ↔ {matching_pair.skylight_list}")
+            print(
+                f"🔄 Syncing list pair: {matching_pair.paprika_list} ↔ {matching_pair.skylight_list}"
+            )
             if args.dry_run:
                 print("📋 Dry run mode - no changes will be made")
 
             result = sync_engine.sync_single_pair(
-                matching_pair.paprika_list,
-                matching_pair.skylight_list,
-                dry_run=args.dry_run
+                matching_pair.paprika_list, matching_pair.skylight_list, dry_run=args.dry_run
             )
 
             if result.success:
@@ -107,39 +107,45 @@ def cmd_sync(args) -> int:
             if args.dry_run:
                 print("📋 Dry run mode - no changes will be made")
 
-            result = sync_engine.sync_all_pairs(dry_run=args.dry_run)
+            multi_result = sync_engine.sync_all_pairs(dry_run=args.dry_run)
 
-            if result.success:
-                print(f"✅ Sync completed: {result.successful_pairs}/{result.total_pairs} pairs successful")
+            if multi_result.success:
+                print(
+                    f"✅ Sync completed: {multi_result.successful_pairs}/{multi_result.total_pairs} pairs successful"
+                )
 
-                if result.total_changes > 0:
-                    print(f"   {result.total_changes} total changes made")
+                if multi_result.total_changes > 0:
+                    print(f"   {multi_result.total_changes} total changes made")
                     if args.dry_run:
                         print("   (Dry run - changes were simulated)")
 
                 # Show meal sync results if available
-                if result.meal_sync_result:
-                    meal_changes = result.get_total_meal_changes()
+                if multi_result.meal_sync_result:
+                    meal_changes = multi_result.get_total_meal_changes()
                     if meal_changes > 0:
-                        print(f"   📅 Meals: {result.meal_sync_result.meals_created.__len__()} created, "
-                             f"{result.meal_sync_result.meals_updated.__len__()} updated, "
-                             f"{result.meal_sync_result.meals_deleted.__len__()} deleted")
+                        print(
+                            f"   📅 Meals: {multi_result.meal_sync_result.meals_created.__len__()} created, "
+                            f"{multi_result.meal_sync_result.meals_updated.__len__()} updated, "
+                            f"{multi_result.meal_sync_result.meals_deleted.__len__()} deleted"
+                        )
                     else:
                         print(f"   📅 Meals: No changes needed")
                 elif config.meal_sync_enabled:
                     print(f"   📅 Meals: Sync disabled")
 
-                if result.total_conflicts_resolved > 0:
-                    print(f"   {result.total_conflicts_resolved} conflicts resolved")
+                if multi_result.total_conflicts_resolved > 0:
+                    print(f"   {multi_result.total_conflicts_resolved} conflicts resolved")
 
-                if result.failed_pairs > 0:
-                    print(f"⚠️  {result.failed_pairs} pairs had errors:")
-                    for error in result.errors:
+                if multi_result.failed_pairs > 0:
+                    print(f"⚠️  {multi_result.failed_pairs} pairs had errors:")
+                    for error in multi_result.errors:
                         print(f"     {error}")
                 return 0
             else:
-                print(f"❌ Sync failed: {result.failed_pairs}/{result.total_pairs} pairs failed")
-                for error in result.errors:
+                print(
+                    f"❌ Sync failed: {multi_result.failed_pairs}/{multi_result.total_pairs} pairs failed"
+                )
+                for error in multi_result.errors:
                     print(f"   {error}")
                 return 1
 
@@ -215,7 +221,7 @@ def cmd_status(args) -> int:
         daemon = DaemonManager(config, config_manager.config_dir)
         status = daemon.get_status()
 
-        if status['running']:
+        if status["running"]:
             print("✅ Whisk daemon is running")
             print(f"   PID: {status.get('pid')}")
             print(f"   Started: {status.get('started')}")
@@ -227,10 +233,14 @@ def cmd_status(args) -> int:
                 # Show meal sync status
                 if config.meal_sync_enabled:
                     enabled_meal_types = []
-                    if config.sync_breakfast: enabled_meal_types.append("breakfast")
-                    if config.sync_lunch: enabled_meal_types.append("lunch")
-                    if config.sync_dinner: enabled_meal_types.append("dinner")
-                    if config.sync_snacks: enabled_meal_types.append("snacks")
+                    if config.sync_breakfast:
+                        enabled_meal_types.append("breakfast")
+                    if config.sync_lunch:
+                        enabled_meal_types.append("lunch")
+                    if config.sync_dinner:
+                        enabled_meal_types.append("dinner")
+                    if config.sync_snacks:
+                        enabled_meal_types.append("snacks")
 
                     print(f"   Meals: Enabled ({config.meal_sync_days_ahead} days ahead)")
                     print(f"          Syncing: {', '.join(enabled_meal_types)}")
@@ -238,7 +248,7 @@ def cmd_status(args) -> int:
                     print(f"   Meals: Disabled")
         else:
             print("⏹️ Whisk daemon is not running")
-            if 'error' in status:
+            if "error" in status:
                 print(f"   Error: {status['error']}")
 
         return 0
@@ -278,17 +288,15 @@ def cmd_lists(args) -> int:
 
             paprika_token_cache = config_manager.config_dir / config.paprika_token_cache
             client = PaprikaClient(
-                config.paprika_email,
-                config.paprika_password,
-                str(paprika_token_cache)
+                config.paprika_email, config.paprika_password, str(paprika_token_cache)
             )
             client.authenticate()
 
             lists = client.get_grocery_lists()
             print(f"Found {len(lists)} Paprika grocery lists:")
             for i, lst in enumerate(lists, 1):
-                name = lst.get('name', 'Unnamed List')
-                is_default = " (default)" if lst.get('is_default', False) else ""
+                name = lst.get("name", "Unnamed List")
+                is_default = " (default)" if lst.get("is_default", False) else ""
                 print(f"  {i}. {name}{is_default}")
             return 0
 
@@ -305,21 +313,26 @@ def cmd_lists(args) -> int:
             from .skylight_client import SkylightClient
 
             skylight_token_cache = config_manager.config_dir / config.skylight_token_cache
-            client = SkylightClient(
+            skylight_client = SkylightClient(
                 config.skylight_email,
                 config.skylight_password,
                 config.skylight_frame_id,
-                str(skylight_token_cache)
+                str(skylight_token_cache),
             )
-            client.authenticate()
+            skylight_client.authenticate()
 
-            lists = client.get_lists()
-            shopping_lists = [lst for lst in lists
-                             if lst.get('attributes', {}).get('kind') == 'shopping']
+            lists = skylight_client.get_lists()
+            shopping_lists = [
+                lst for lst in lists if lst.get("attributes", {}).get("kind") == "shopping"
+            ]
             print(f"Found {len(shopping_lists)} Skylight grocery lists:")
             for i, lst in enumerate(shopping_lists, 1):
-                name = lst.get('attributes', {}).get('label', 'Unnamed List')
-                is_default = " (default)" if lst.get('attributes', {}).get('default_grocery_list', False) else ""
+                name = lst.get("attributes", {}).get("label", "Unnamed List")
+                is_default = (
+                    " (default)"
+                    if lst.get("attributes", {}).get("default_grocery_list", False)
+                    else ""
+                )
                 print(f"  {i}. {name}{is_default}")
             return 0
 
@@ -339,27 +352,32 @@ def cmd_lists(args) -> int:
             # Try to get status information
             try:
                 from .multi_sync_engine import WhiskSyncEngine
+
                 sync_engine = WhiskSyncEngine(config, config_manager.config_dir)
                 pair_statuses = sync_engine.get_pair_status()
 
                 for i, status in enumerate(pair_statuses, 1):
-                    enabled_icon = "✅" if status['enabled'] else "❌"
+                    enabled_icon = "✅" if status["enabled"] else "❌"
 
-                    if status.get('status') == 'ready':
-                        paprika_count = status.get('paprika_count', '?')
-                        skylight_count = status.get('skylight_count', '?')
-                        print(f"  {i}. {enabled_icon} {status['paprika_list']} ({paprika_count} items) ↔ "
-                              f"{status['skylight_list']} ({skylight_count} items)")
+                    if status.get("status") == "ready":
+                        paprika_count = status.get("paprika_count", "?")
+                        skylight_count = status.get("skylight_count", "?")
+                        print(
+                            f"  {i}. {enabled_icon} {status['paprika_list']} ({paprika_count} items) ↔ "
+                            f"{status['skylight_list']} ({skylight_count} items)"
+                        )
                     else:
-                        print(f"  {i}. {enabled_icon} {status['paprika_list']} ↔ {status['skylight_list']} "
-                              f"- {status.get('status', 'unknown')}")
+                        print(
+                            f"  {i}. {enabled_icon} {status['paprika_list']} ↔ {status['skylight_list']} "
+                            f"- {status.get('status', 'unknown')}"
+                        )
 
             except Exception as e:
                 # Fall back to basic display
                 logger.debug(f"Could not get pair status: {e}")
                 for i, pair in enumerate(config.list_pairs, 1):
-                    status = "✅" if pair.enabled else "❌"
-                    print(f"  {i}. {status} {pair.paprika_list} ↔ {pair.skylight_list}")
+                    status_icon = "✅" if pair.enabled else "❌"
+                    print(f"  {i}. {status_icon} {pair.paprika_list} ↔ {pair.skylight_list}")
 
             return 0
 
@@ -385,10 +403,14 @@ def cmd_config(args) -> int:
             # Meal sync configuration
             if config.meal_sync_enabled:
                 enabled_meal_types = []
-                if config.sync_breakfast: enabled_meal_types.append("breakfast")
-                if config.sync_lunch: enabled_meal_types.append("lunch")
-                if config.sync_dinner: enabled_meal_types.append("dinner")
-                if config.sync_snacks: enabled_meal_types.append("snacks")
+                if config.sync_breakfast:
+                    enabled_meal_types.append("breakfast")
+                if config.sync_lunch:
+                    enabled_meal_types.append("lunch")
+                if config.sync_dinner:
+                    enabled_meal_types.append("dinner")
+                if config.sync_snacks:
+                    enabled_meal_types.append("snacks")
 
                 print(f"  Meal sync: Enabled ({config.meal_sync_days_ahead} days ahead)")
                 print(f"             Types: {', '.join(enabled_meal_types)}")
@@ -445,9 +467,7 @@ def cmd_add_list_pair(config_manager) -> int:
 
         paprika_token_cache = config_manager.config_dir / config.paprika_token_cache
         paprika_client = PaprikaClient(
-            config.paprika_email,
-            config.paprika_password,
-            str(paprika_token_cache)
+            config.paprika_email, config.paprika_password, str(paprika_token_cache)
         )
         paprika_client.authenticate()
 
@@ -456,7 +476,7 @@ def cmd_add_list_pair(config_manager) -> int:
             config.skylight_email,
             config.skylight_password,
             config.skylight_frame_id,
-            str(skylight_token_cache)
+            str(skylight_token_cache),
         )
         skylight_client.authenticate()
 
@@ -464,20 +484,22 @@ def cmd_add_list_pair(config_manager) -> int:
         print("📋 Available Paprika lists:")
         paprika_lists = paprika_client.get_grocery_lists()
         for i, lst in enumerate(paprika_lists, 1):
-            name = lst.get('name', 'Unnamed List')
-            is_default = " (default)" if lst.get('is_default', False) else ""
+            name = lst.get("name", "Unnamed List")
+            is_default = " (default)" if lst.get("is_default", False) else ""
             print(f"  {i}. {name}{is_default}")
 
         # Get Skylight lists
         print("\n📋 Available Skylight lists:")
         skylight_lists = skylight_client.get_lists()
         for i, lst in enumerate(skylight_lists, 1):
-            name = lst.get('attributes', {}).get('label', 'Unnamed List')
-            is_default = " (default)" if lst.get('attributes', {}).get('default_grocery_list', False) else ""
+            name = lst.get("attributes", {}).get("label", "Unnamed List")
+            is_default = (
+                " (default)" if lst.get("attributes", {}).get("default_grocery_list", False) else ""
+            )
             print(f"  {i}. {name}{is_default}")
 
         # Interactive selection
-        print("\n" + "="*50)
+        print("\n" + "=" * 50)
 
         # Select Paprika list
         while True:
@@ -485,7 +507,7 @@ def cmd_add_list_pair(config_manager) -> int:
                 paprika_choice = input(f"\nSelect Paprika list (1-{len(paprika_lists)}): ").strip()
                 paprika_idx = int(paprika_choice) - 1
                 if 0 <= paprika_idx < len(paprika_lists):
-                    paprika_list_name = paprika_lists[paprika_idx]['name']
+                    paprika_list_name = paprika_lists[paprika_idx]["name"]
                     break
                 else:
                     print(f"❌ Please enter a number between 1 and {len(paprika_lists)}")
@@ -499,7 +521,7 @@ def cmd_add_list_pair(config_manager) -> int:
                 skylight_choice = input(f"Select Skylight list (1-{len(skylight_lists)}): ").strip()
                 skylight_idx = int(skylight_choice) - 1
                 if 0 <= skylight_idx < len(skylight_lists):
-                    skylight_list_name = skylight_lists[skylight_idx]['attributes']['label']
+                    skylight_list_name = skylight_lists[skylight_idx]["attributes"]["label"]
                     break
                 else:
                     print(f"❌ Please enter a number between 1 and {len(skylight_lists)}")
@@ -509,8 +531,10 @@ def cmd_add_list_pair(config_manager) -> int:
 
         # Check for duplicate
         for existing_pair in config.list_pairs:
-            if (existing_pair.paprika_list == paprika_list_name and
-                existing_pair.skylight_list == skylight_list_name):
+            if (
+                existing_pair.paprika_list == paprika_list_name
+                and existing_pair.skylight_list == skylight_list_name
+            ):
                 print(f"\n❌ This list pair already exists!")
                 return 1
 
@@ -518,12 +542,11 @@ def cmd_add_list_pair(config_manager) -> int:
         print(f"\n✨ New list pair: {paprika_list_name} ↔ {skylight_list_name}")
         confirm = input("Add this pair? (y/N): ").strip().lower()
 
-        if confirm == 'y' or confirm == 'yes':
+        if confirm == "y" or confirm == "yes":
             from .config import ListPairConfig
+
             new_pair = ListPairConfig(
-                paprika_list=paprika_list_name,
-                skylight_list=skylight_list_name,
-                enabled=True
+                paprika_list=paprika_list_name, skylight_list=skylight_list_name, enabled=True
             )
             config.list_pairs.append(new_pair)
             config_manager.save_config(config)
@@ -564,11 +587,13 @@ def cmd_remove_list_pair(config_manager, pair_number: int) -> int:
     print(f"🗑️ Remove list pair: {pair_to_remove.paprika_list} ↔ {pair_to_remove.skylight_list}")
     confirm = input("Are you sure? (y/N): ").strip().lower()
 
-    if confirm == 'y' or confirm == 'yes':
+    if confirm == "y" or confirm == "yes":
         config.list_pairs.pop(pair_number - 1)
         config_manager.save_config(config)
 
-        print(f"✅ Removed list pair: {pair_to_remove.paprika_list} ↔ {pair_to_remove.skylight_list}")
+        print(
+            f"✅ Removed list pair: {pair_to_remove.paprika_list} ↔ {pair_to_remove.skylight_list}"
+        )
         return 0
     else:
         print("❌ Operation cancelled")
@@ -623,10 +648,7 @@ def cmd_upgrade(args) -> int:
 
             # Change to whisk directory and pull
             result = subprocess.run(
-                ["git", "pull", "origin", "main"],
-                cwd=whisk_dir,
-                capture_output=True,
-                text=True
+                ["git", "pull", "origin", "main"], cwd=whisk_dir, capture_output=True, text=True
             )
 
             if result.returncode != 0:
@@ -641,10 +663,9 @@ def cmd_upgrade(args) -> int:
             print("📦 Updating dependencies...")
 
             # Check if we're in a virtual environment
-            in_venv = (
-                hasattr(sys, 'real_prefix') or  # virtualenv
-                (hasattr(sys, 'base_prefix') and sys.base_prefix != sys.prefix)  # venv
-            )
+            in_venv = hasattr(sys, "real_prefix") or (  # virtualenv
+                hasattr(sys, "base_prefix") and sys.base_prefix != sys.prefix
+            )  # venv
 
             # Determine the correct pip install command
             if in_venv:
@@ -654,12 +675,7 @@ def cmd_upgrade(args) -> int:
                 # Not in virtual environment - try with --user first
                 pip_cmd = ["python3", "-m", "pip", "install", "--user", "-e", "."]
 
-            result = subprocess.run(
-                pip_cmd,
-                cwd=whisk_dir,
-                capture_output=True,
-                text=True
-            )
+            result = subprocess.run(pip_cmd, cwd=whisk_dir, capture_output=True, text=True)
 
             if result.returncode != 0:
                 # In non-venv environments, retry with --break-system-packages for PEP 668 hosts.
@@ -676,10 +692,7 @@ def cmd_upgrade(args) -> int:
                         ".",
                     ]
                     result = subprocess.run(
-                        pip_cmd_fallback,
-                        cwd=whisk_dir,
-                        capture_output=True,
-                        text=True
+                        pip_cmd_fallback, cwd=whisk_dir, capture_output=True, text=True
                     )
 
                 if result.returncode != 0:
@@ -700,7 +713,9 @@ def cmd_upgrade(args) -> int:
             print("❌ Whisk upgrade only works with git-based installations.")
             print("💡 If you installed with pip, use: pip install --upgrade whisk")
             print("💡 To switch to git-based installation, run the install script again:")
-            print("   curl -sSL https://raw.githubusercontent.com/aarons22/whisk/main/install.sh | bash")
+            print(
+                "   curl -sSL https://raw.githubusercontent.com/aarons22/whisk/main/install.sh | bash"
+            )
             return 1
 
     except ImportError as e:
@@ -733,26 +748,18 @@ Examples:
   whisk config show              # Display current configuration
 
 For detailed help on any command, use: whisk <command> --help
-        """
+        """,
     )
 
-    parser.add_argument(
-        "--version",
-        action="version",
-        version=f"whisk {__version__}"
-    )
+    parser.add_argument("--version", action="version", version=f"whisk {__version__}")
 
     # Global options
-    parser.add_argument(
-        "--verbose", "-v",
-        action="store_true",
-        help="Enable verbose logging"
-    )
+    parser.add_argument("--verbose", "-v", action="store_true", help="Enable verbose logging")
 
     parser.add_argument(
         "--config-dir",
         type=Path,
-        help="Directory containing configuration files (default: current directory)"
+        help="Directory containing configuration files (default: current directory)",
     )
 
     # Subcommands
@@ -762,98 +769,85 @@ For detailed help on any command, use: whisk <command> --help
     setup_parser = subparsers.add_parser(
         "setup",
         help="Interactive setup wizard",
-        description="Run interactive setup wizard to configure credentials and list pairs"
+        description="Run interactive setup wizard to configure credentials and list pairs",
     )
 
     # Sync command
     sync_parser = subparsers.add_parser(
         "sync",
         help="One-time sync of configured sync types (lists and/or meals)",
-        description="Perform one-time sync of all configured sync types or specific list pairs"
+        description="Perform one-time sync of all configured sync types or specific list pairs",
     )
     sync_parser.add_argument(
-        "--list",
-        help="Sync only the specified list pair (by Paprika or Skylight list name)"
+        "--list", help="Sync only the specified list pair (by Paprika or Skylight list name)"
     )
     sync_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Show what would be synced without making changes"
+        "--dry-run", action="store_true", help="Show what would be synced without making changes"
     )
 
     # Start daemon
     start_parser = subparsers.add_parser(
         "start",
         help="Start daemon for continuous sync",
-        description="Start background daemon to sync continuously at configured intervals"
+        description="Start background daemon to sync continuously at configured intervals",
     )
     start_parser.add_argument(
-        "--foreground",
-        action="store_true",
-        help="Run in foreground instead of background"
+        "--foreground", action="store_true", help="Run in foreground instead of background"
     )
 
     # Stop daemon
     subparsers.add_parser(
-        "stop",
-        help="Stop running daemon",
-        description="Stop background sync daemon"
+        "stop", help="Stop running daemon", description="Stop background sync daemon"
     )
 
     # Status
     subparsers.add_parser(
         "status",
         help="Show daemon status and last sync info",
-        description="Display current daemon status and information about last sync"
+        description="Display current daemon status and information about last sync",
     )
 
     # Lists command
     lists_parser = subparsers.add_parser(
         "lists",
         help="Show available or configured lists",
-        description="Show configured list pairs or discover available lists from services"
+        description="Show configured list pairs or discover available lists from services",
     )
     lists_parser.add_argument(
         "service",
         nargs="?",
         choices=["paprika", "skylight"],
-        help="Show available lists from specific service (paprika or skylight)"
+        help="Show available lists from specific service (paprika or skylight)",
     )
     lists_parser.add_argument(
-        "--add",
-        action="store_true",
-        help="Add a new list pair interactively"
+        "--add", action="store_true", help="Add a new list pair interactively"
     )
     lists_parser.add_argument(
         "--remove",
         metavar="N",
         type=int,
-        help="Remove list pair by number (use 'whisk lists' to see numbers)"
+        help="Remove list pair by number (use 'whisk lists' to see numbers)",
     )
     lists_parser.add_argument(
         "--toggle",
         metavar="N",
         type=int,
-        help="Toggle enabled/disabled status of list pair by number"
+        help="Toggle enabled/disabled status of list pair by number",
     )
 
     # Config command
     config_parser = subparsers.add_parser(
-        "config",
-        help="Configuration management",
-        description="View or validate configuration"
+        "config", help="Configuration management", description="View or validate configuration"
     )
     config_parser.add_argument(
-        "action",
-        choices=["show", "check"],
-        help="Configuration action to perform"
+        "action", choices=["show", "check"], help="Configuration action to perform"
     )
 
     # Upgrade command
     subparsers.add_parser(
         "upgrade",
         help="Upgrade Whisk to the latest version",
-        description="Pull latest version from GitHub and reinstall dependencies"
+        description="Pull latest version from GitHub and reinstall dependencies",
     )
 
     return parser

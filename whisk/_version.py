@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+
 def get_version():
     """Get version from git tag or fallback to default."""
     try:
@@ -17,7 +18,7 @@ def get_version():
         if result.returncode == 0:
             # Remove 'v' prefix if present
             version = result.stdout.strip()
-            return version[1:] if version.startswith('v') else version
+            return version[1:] if version.startswith("v") else version
     except (subprocess.SubprocessError, FileNotFoundError):
         pass
 
@@ -25,6 +26,7 @@ def get_version():
     pyproject_path = Path(__file__).parent.parent / "pyproject.toml"
     if pyproject_path.exists():
         import re
+
         content = pyproject_path.read_text()
         match = re.search(r'version\s*=\s*"([^"]+)"', content)
         if match:
@@ -32,6 +34,7 @@ def get_version():
 
     # Final fallback
     return "0.0.1"
+
 
 __version__ = get_version()
 

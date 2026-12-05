@@ -11,11 +11,14 @@ import sys
 import time
 import logging
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import TYPE_CHECKING, Optional, Dict, Any
 import psutil
 from datetime import datetime, timezone
 
 from .config import WhiskConfig
+
+if TYPE_CHECKING:
+    from .multi_sync_engine import WhiskSyncEngine
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +26,12 @@ logger = logging.getLogger(__name__)
 class DaemonManager:
     """Manages Whisk sync daemon lifecycle"""
 
-    def __init__(self, config: Optional[WhiskConfig], config_dir: Optional[Path], pid_file: str = ".whisk.pid"):
+    def __init__(
+        self,
+        config: Optional[WhiskConfig],
+        config_dir: Optional[Path],
+        pid_file: str = ".whisk.pid",
+    ):
         """
         Initialize daemon manager
 
@@ -35,7 +43,7 @@ class DaemonManager:
         self.config = config
         self.config_dir = config_dir or Path.cwd()
         self.pid_file = self.config_dir / pid_file
-        self.sync_engine = None
+        self.sync_engine: Optional["WhiskSyncEngine"] = None
 
     def is_running(self) -> bool:
         """
@@ -48,14 +56,14 @@ class DaemonManager:
             return False
 
         try:
-            with open(self.pid_file, 'r') as f:
+            with open(self.pid_file, "r") as f:
                 pid = int(f.read().strip())
 
             # Check if process is actually running
             if psutil.pid_exists(pid):
                 proc = psutil.Process(pid)
                 # Verify it's actually our process (basic check)
-                if 'whisk' in ' '.join(proc.cmdline()):
+                if "whisk" in " ".join(proc.cmdline()):
                     return True
 
         except (ValueError, psutil.NoSuchProcess, psutil.AccessDenied):
@@ -73,30 +81,24 @@ class DaemonManager:
             Dictionary with status information
         """
         if not self.is_running():
-            return {
-                'running': False,
-                'message': 'Daemon is not running'
-            }
+            return {"running": False, "message": "Daemon is not running"}
 
         try:
-            with open(self.pid_file, 'r') as f:
+            with open(self.pid_file, "r") as f:
                 pid = int(f.read().strip())
 
             proc = psutil.Process(pid)
             return {
-                'running': True,
-                'pid': pid,
-                'started': datetime.fromtimestamp(proc.create_time(), tz=timezone.utc),
-                'memory_mb': round(proc.memory_info().rss / 1024 / 1024, 1),
-                'cpu_percent': proc.cpu_percent(),
-                'status': proc.status()
+                "running": True,
+                "pid": pid,
+                "started": datetime.fromtimestamp(proc.create_time(), tz=timezone.utc),
+                "memory_mb": round(proc.memory_info().rss / 1024 / 1024, 1),
+                "cpu_percent": proc.cpu_percent(),
+                "status": proc.status(),
             }
 
         except (ValueError, psutil.NoSuchProcess, psutil.AccessDenied) as e:
-            return {
-                'running': False,
-                'error': f'Could not get status: {e}'
-            }
+            return {"running": False, "error": f"Could not get status: {e}"}
 
     def start_daemon(self, foreground: bool = False) -> int:
         """
@@ -129,7 +131,7 @@ class DaemonManager:
             return 1
 
         try:
-            with open(self.pid_file, 'r') as f:
+            with open(self.pid_file, "r") as f:
                 pid = int(f.read().strip())
 
             # Send SIGTERM for graceful shutdown
@@ -178,7 +180,7 @@ class DaemonManager:
             return 1
 
         # Decouple from parent environment
-        os.chdir('/')
+        os.chdir("/")
         os.setsid()
         os.umask(0)
 
@@ -197,8 +199,7 @@ class DaemonManager:
         sys.stderr.flush()
 
         # Redirect to null
-        with open(os.devnull, 'r') as dev_null_r, \
-             open(os.devnull, 'w') as dev_null_w:
+        with open(os.devnull, "r") as dev_null_r, open(os.devnull, "w") as dev_null_w:
             os.dup2(dev_null_r.fileno(), sys.stdin.fileno())
             os.dup2(dev_null_w.fileno(), sys.stdout.fileno())
             os.dup2(dev_null_w.fileno(), sys.stderr.fileno())
@@ -215,7 +216,7 @@ class DaemonManager:
         """
         try:
             # Write PID file
-            with open(self.pid_file, 'w') as f:
+            with open(self.pid_file, "w") as f:
                 f.write(str(os.getpid()))
 
             # Set up signal handlers
@@ -250,7 +251,7 @@ class DaemonManager:
         from .multi_sync_engine import WhiskSyncEngine
 
         # Initialize sync engine
-        self.sync_engine = WhiskSyncEngine(self.config, self.config_dir)
+        sync_engine = self.sync_engine = WhiskSyncEngine(self.config, self.config_dir)
 
         sync_interval = self.config.sync_interval_seconds
         logger.info(f"Starting sync loop with {sync_interval}s intervals")
@@ -260,13 +261,17 @@ class DaemonManager:
                 logger.debug("Performing scheduled sync...")
 
                 # Perform sync of all enabled pairs
-                result = self.sync_engine.sync_all_pairs(dry_run=False)
+                result = sync_engine.sync_all_pairs(dry_run=False)
 
                 if result.success:
-                    logger.info(f"✅ Scheduled sync completed: {result.successful_pairs}/{result.total_pairs} pairs, "
-                               f"{result.total_changes} changes, {result.total_conflicts_resolved} conflicts resolved")
+                    logger.info(
+                        f"✅ Scheduled sync completed: {result.successful_pairs}/{result.total_pairs} pairs, "
+                        f"{result.total_changes} changes, {result.total_conflicts_resolved} conflicts resolved"
+                    )
                 else:
-                    logger.warning(f"⚠️ Scheduled sync had errors: {result.failed_pairs}/{result.total_pairs} pairs failed")
+                    logger.warning(
+                        f"⚠️ Scheduled sync had errors: {result.failed_pairs}/{result.total_pairs} pairs failed"
+                    )
                     for error in result.errors[:3]:  # Log first 3 errors
                         logger.warning(f"   {error}")
 

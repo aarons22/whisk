@@ -17,16 +17,20 @@ import platformdirs
 
 logger = logging.getLogger(__name__)
 
+
 @dataclass
 class ListPairConfig:
     """Configuration for a single Paprika ↔ Skylight list pair"""
+
     paprika_list: str
     skylight_list: str
     enabled: bool = True
 
+
 @dataclass
 class WhiskConfig:
     """Main Whisk configuration"""
+
     # List pairs (required)
     list_pairs: List[ListPairConfig]
 
@@ -65,6 +69,7 @@ class WhiskConfig:
     # Log rotation settings (hardcoded)
     log_max_bytes: int = 10 * 1024 * 1024  # 10MB
     log_backup_count: int = 3
+
 
 class ConfigManager:
     """Manages Whisk configuration loading, validation, and storage in user config directory"""
@@ -113,42 +118,50 @@ class ConfigManager:
             )
 
         try:
-            with open(self.config_file, 'r') as f:
+            with open(self.config_file, "r") as f:
                 yaml_data = yaml.safe_load(f) or {}
         except yaml.YAMLError as e:
             raise ValueError(f"Invalid YAML in {self.config_file}: {e}")
 
         # Decode credentials (base64 encoded for basic obfuscation)
-        credentials = self._decode_credentials(yaml_data.get('credentials', {}))
+        credentials = self._decode_credentials(yaml_data.get("credentials", {}))
 
         # Parse list pairs
         list_pairs = []
-        pairs_data = yaml_data.get('list_pairs', [])
+        pairs_data = yaml_data.get("list_pairs", [])
         for pair_data in pairs_data:
             if isinstance(pair_data, dict):
-                list_pairs.append(ListPairConfig(
-                    paprika_list=pair_data['paprika_list'],
-                    skylight_list=pair_data['skylight_list'],
-                    enabled=pair_data.get('enabled', True)
-                ))
+                list_pairs.append(
+                    ListPairConfig(
+                        paprika_list=pair_data["paprika_list"],
+                        skylight_list=pair_data["skylight_list"],
+                        enabled=pair_data.get("enabled", True),
+                    )
+                )
 
         # Create config object first to check meal sync setting
         config = WhiskConfig(
-            sync_interval_seconds=yaml_data.get('sync_interval_seconds', 60),
+            sync_interval_seconds=yaml_data.get("sync_interval_seconds", 60),
             list_pairs=list_pairs,
             # Meal sync options
-            meal_sync_enabled=yaml_data.get('meal_sync_enabled', True),
-            meal_sync_days_ahead=yaml_data.get('meal_sync_days_ahead', 14),
-            sync_breakfast=yaml_data.get('sync_breakfast', True),
-            sync_lunch=yaml_data.get('sync_lunch', True),
-            sync_dinner=yaml_data.get('sync_dinner', True),
-            sync_snacks=yaml_data.get('sync_snacks', True),
-            **credentials
+            meal_sync_enabled=yaml_data.get("meal_sync_enabled", True),
+            meal_sync_days_ahead=yaml_data.get("meal_sync_days_ahead", 14),
+            sync_breakfast=yaml_data.get("sync_breakfast", True),
+            sync_lunch=yaml_data.get("sync_lunch", True),
+            sync_dinner=yaml_data.get("sync_dinner", True),
+            sync_snacks=yaml_data.get("sync_snacks", True),
+            paprika_email=credentials["paprika_email"],
+            paprika_password=credentials["paprika_password"],
+            skylight_email=credentials["skylight_email"],
+            skylight_password=credentials["skylight_password"],
+            skylight_frame_id=credentials["skylight_frame_id"],
         )
 
         # Check if we have either list pairs or meal sync enabled
         if not list_pairs and not config.meal_sync_enabled:
-            raise ValueError("No list pairs configured and meal sync is disabled. Run 'whisk setup' to configure at least one sync method.")
+            raise ValueError(
+                "No list pairs configured and meal sync is disabled. Run 'whisk setup' to configure at least one sync method."
+            )
 
         # Validate configuration
         self._validate_config(config)
@@ -170,27 +183,27 @@ class ConfigManager:
 
         # Prepare YAML data
         yaml_data = {
-            'sync_interval_seconds': config.sync_interval_seconds,
-            'credentials': encoded_credentials,
+            "sync_interval_seconds": config.sync_interval_seconds,
+            "credentials": encoded_credentials,
             # Meal sync options
-            'meal_sync_enabled': config.meal_sync_enabled,
-            'meal_sync_days_ahead': config.meal_sync_days_ahead,
-            'sync_breakfast': config.sync_breakfast,
-            'sync_lunch': config.sync_lunch,
-            'sync_dinner': config.sync_dinner,
-            'sync_snacks': config.sync_snacks,
-            'list_pairs': [
+            "meal_sync_enabled": config.meal_sync_enabled,
+            "meal_sync_days_ahead": config.meal_sync_days_ahead,
+            "sync_breakfast": config.sync_breakfast,
+            "sync_lunch": config.sync_lunch,
+            "sync_dinner": config.sync_dinner,
+            "sync_snacks": config.sync_snacks,
+            "list_pairs": [
                 {
-                    'paprika_list': pair.paprika_list,
-                    'skylight_list': pair.skylight_list,
-                    'enabled': pair.enabled
+                    "paprika_list": pair.paprika_list,
+                    "skylight_list": pair.skylight_list,
+                    "enabled": pair.enabled,
                 }
                 for pair in config.list_pairs
-            ]
+            ],
         }
 
         # Write YAML file
-        with open(self.config_file, 'w') as f:
+        with open(self.config_file, "w") as f:
             f.write(f"# Whisk Configuration\n")
             f.write(f"# Stored in: {self.config_file}\n")
             f.write(f"# This file contains encoded credentials - keep it secure!\n")
@@ -207,22 +220,30 @@ class ConfigManager:
     def _encode_credentials(self, config: WhiskConfig) -> Dict[str, str]:
         """Encode credentials with base64 for basic obfuscation"""
         return {
-            'paprika_email': base64.b64encode(config.paprika_email.encode()).decode(),
-            'paprika_password': base64.b64encode(config.paprika_password.encode()).decode(),
-            'skylight_email': base64.b64encode(config.skylight_email.encode()).decode(),
-            'skylight_password': base64.b64encode(config.skylight_password.encode()).decode(),
-            'skylight_frame_id': base64.b64encode(config.skylight_frame_id.encode()).decode(),
+            "paprika_email": base64.b64encode(config.paprika_email.encode()).decode(),
+            "paprika_password": base64.b64encode(config.paprika_password.encode()).decode(),
+            "skylight_email": base64.b64encode(config.skylight_email.encode()).decode(),
+            "skylight_password": base64.b64encode(config.skylight_password.encode()).decode(),
+            "skylight_frame_id": base64.b64encode(config.skylight_frame_id.encode()).decode(),
         }
 
     def _decode_credentials(self, encoded_creds: Dict[str, str]) -> Dict[str, str]:
         """Decode base64 encoded credentials"""
         try:
             return {
-                'paprika_email': base64.b64decode(encoded_creds.get('paprika_email', '')).decode(),
-                'paprika_password': base64.b64decode(encoded_creds.get('paprika_password', '')).decode(),
-                'skylight_email': base64.b64decode(encoded_creds.get('skylight_email', '')).decode(),
-                'skylight_password': base64.b64decode(encoded_creds.get('skylight_password', '')).decode(),
-                'skylight_frame_id': base64.b64decode(encoded_creds.get('skylight_frame_id', '')).decode(),
+                "paprika_email": base64.b64decode(encoded_creds.get("paprika_email", "")).decode(),
+                "paprika_password": base64.b64decode(
+                    encoded_creds.get("paprika_password", "")
+                ).decode(),
+                "skylight_email": base64.b64decode(
+                    encoded_creds.get("skylight_email", "")
+                ).decode(),
+                "skylight_password": base64.b64decode(
+                    encoded_creds.get("skylight_password", "")
+                ).decode(),
+                "skylight_frame_id": base64.b64decode(
+                    encoded_creds.get("skylight_frame_id", "")
+                ).decode(),
             }
         except Exception as e:
             raise ValueError(f"Failed to decode credentials: {e}")
@@ -259,9 +280,9 @@ class ConfigManager:
 
         if errors:
             raise ValueError(
-                "Configuration validation failed:\n" +
-                "\n".join(f"  - {error}" for error in errors) +
-                "\n\nRun 'whisk setup' to fix configuration issues."
+                "Configuration validation failed:\n"
+                + "\n".join(f"  - {error}" for error in errors)
+                + "\n\nRun 'whisk setup' to fix configuration issues."
             )
 
     def config_exists(self) -> bool:
@@ -282,7 +303,7 @@ class ConfigManager:
         # Ensure directory exists
         self.config_dir.mkdir(parents=True, exist_ok=True)
 
-        with open(example_file, 'w') as f:
+        with open(example_file, "w") as f:
             f.write("""# Whisk Configuration Example
 # This file shows the structure of a Whisk configuration
 # Run 'whisk setup' for interactive configuration
