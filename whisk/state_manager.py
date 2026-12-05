@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class PaprikaItem:
     """Paprika item with synthetic timestamp management"""
+
     id: Optional[int]
     paprika_id: str
     list_uid: str
@@ -41,6 +42,7 @@ class PaprikaItem:
 @dataclass
 class SkylightItem:
     """Skylight item with real API timestamps"""
+
     id: Optional[int]
     skylight_id: str
     list_id: str
@@ -56,6 +58,7 @@ class SkylightItem:
 @dataclass
 class ItemLink:
     """Link between Paprika and Skylight items"""
+
     id: Optional[int]
     paprika_item_id: int
     skylight_item_id: int
@@ -68,6 +71,7 @@ class ItemLink:
 @dataclass
 class SyncLogEntry:
     """Audit log entry for sync operations"""
+
     id: Optional[int]
     operation: str  # 'CREATE', 'UPDATE', 'DELETE', 'CONFLICT', 'LINK'
     paprika_item_id: Optional[int]
@@ -350,61 +354,81 @@ class StateManager:
             now = datetime.now(timezone.utc)
 
             # Check if item already exists
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT * FROM paprika_items WHERE paprika_id = ?
-            """, (item.paprika_id,))
+            """,
+                (item.paprika_id,),
+            )
             existing = cursor.fetchone()
 
             if existing:
                 # Update existing item - check if changed
-                changed = (
-                    existing['checked'] != item.checked or
-                    existing['name'] != item.name
-                )
+                changed = existing["checked"] != item.checked or existing["name"] != item.name
 
-                last_modified_at = now if changed else existing['last_modified_at']
+                last_modified_at = now if changed else existing["last_modified_at"]
 
-                cursor.execute("""
+                cursor.execute(
+                    """
                     UPDATE paprika_items
                     SET name = ?, checked = ?, aisle = ?, ingredient = ?,
                         last_seen_at = ?, last_modified_at = ?, is_deleted = 0
                     WHERE paprika_id = ?
-                """, (
-                    item.name, item.checked, getattr(item, 'aisle', None),
-                    item.name.lower(), now, last_modified_at, item.paprika_id
-                ))
+                """,
+                    (
+                        item.name,
+                        item.checked,
+                        getattr(item, "aisle", None),
+                        item.name.lower(),
+                        now,
+                        last_modified_at,
+                        item.paprika_id,
+                    ),
+                )
 
                 paprika_item = PaprikaItem(
-                    id=existing['id'],
+                    id=existing["id"],
                     paprika_id=item.paprika_id,
                     list_uid=list_uid,
                     name=item.name,
                     checked=item.checked,
-                    aisle=getattr(item, 'aisle', None),
+                    aisle=getattr(item, "aisle", None),
                     ingredient=item.name.lower(),
-                    created_at=self._parse_datetime(existing['created_at']),
+                    created_at=self._parse_datetime(existing["created_at"]),
                     last_seen_at=now,
                     last_modified_at=last_modified_at,
                     is_deleted=False,
-                    last_synced_at=self._parse_datetime(existing['last_synced_at'])
+                    last_synced_at=self._parse_datetime(existing["last_synced_at"]),
                 )
 
                 if changed:
-                    self.log_sync_operation('UPDATE', paprika_item_id=existing['id'],
-                                          details=f"Updated Paprika item: {item.name}")
+                    self.log_sync_operation(
+                        "UPDATE",
+                        paprika_item_id=existing["id"],
+                        details=f"Updated Paprika item: {item.name}",
+                    )
 
             else:
                 # Insert new item
-                cursor.execute("""
+                cursor.execute(
+                    """
                     INSERT INTO paprika_items
                     (paprika_id, list_uid, name, checked, aisle, ingredient,
                      created_at, last_seen_at, last_modified_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    item.paprika_id, list_uid, item.name, item.checked,
-                    getattr(item, 'aisle', None), item.name.lower(),
-                    now, now, now
-                ))
+                """,
+                    (
+                        item.paprika_id,
+                        list_uid,
+                        item.name,
+                        item.checked,
+                        getattr(item, "aisle", None),
+                        item.name.lower(),
+                        now,
+                        now,
+                        now,
+                    ),
+                )
 
                 paprika_item = PaprikaItem(
                     id=cursor.lastrowid,
@@ -412,17 +436,20 @@ class StateManager:
                     list_uid=list_uid,
                     name=item.name,
                     checked=item.checked,
-                    aisle=getattr(item, 'aisle', None),
+                    aisle=getattr(item, "aisle", None),
                     ingredient=item.name.lower(),
                     created_at=now,
                     last_seen_at=now,
                     last_modified_at=now,
                     is_deleted=False,
-                    last_synced_at=None
+                    last_synced_at=None,
                 )
 
-                self.log_sync_operation('CREATE', paprika_item_id=paprika_item.id,
-                                      details=f"Created Paprika item: {item.name}")
+                self.log_sync_operation(
+                    "CREATE",
+                    paprika_item_id=paprika_item.id,
+                    details=f"Created Paprika item: {item.name}",
+                )
 
             self.conn.commit()
             return paprika_item
@@ -447,47 +474,66 @@ class StateManager:
             cursor = self.conn.cursor()
 
             # Check if item already exists
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT * FROM skylight_items WHERE skylight_id = ?
-            """, (item.skylight_id,))
+            """,
+                (item.skylight_id,),
+            )
             existing = cursor.fetchone()
 
             if existing:
                 # Update existing item
-                cursor.execute("""
+                cursor.execute(
+                    """
                     UPDATE skylight_items
                     SET name = ?, checked = ?, skylight_created_at = ?,
                         skylight_updated_at = ?
                     WHERE skylight_id = ?
-                """, (
-                    item.name, item.checked, item.skylight_timestamp,
-                    item.skylight_timestamp, item.skylight_id
-                ))
+                """,
+                    (
+                        item.name,
+                        item.checked,
+                        item.skylight_timestamp,
+                        item.skylight_timestamp,
+                        item.skylight_id,
+                    ),
+                )
 
                 skylight_item = SkylightItem(
-                    id=existing['id'],
+                    id=existing["id"],
                     skylight_id=item.skylight_id,
                     list_id=list_id,
                     name=item.name,
                     checked=item.checked,
                     skylight_created_at=item.skylight_timestamp,
                     skylight_updated_at=item.skylight_timestamp,
-                    last_synced_at=self._parse_datetime(existing['last_synced_at'])
+                    last_synced_at=self._parse_datetime(existing["last_synced_at"]),
                 )
 
-                self.log_sync_operation('UPDATE', skylight_item_id=existing['id'],
-                                      details=f"Updated Skylight item: {item.name}")
+                self.log_sync_operation(
+                    "UPDATE",
+                    skylight_item_id=existing["id"],
+                    details=f"Updated Skylight item: {item.name}",
+                )
 
             else:
                 # Insert new item
-                cursor.execute("""
+                cursor.execute(
+                    """
                     INSERT INTO skylight_items
                     (skylight_id, list_id, name, checked, skylight_created_at, skylight_updated_at)
                     VALUES (?, ?, ?, ?, ?, ?)
-                """, (
-                    item.skylight_id, list_id, item.name, item.checked,
-                    item.skylight_timestamp, item.skylight_timestamp
-                ))
+                """,
+                    (
+                        item.skylight_id,
+                        list_id,
+                        item.name,
+                        item.checked,
+                        item.skylight_timestamp,
+                        item.skylight_timestamp,
+                    ),
+                )
 
                 skylight_item = SkylightItem(
                     id=cursor.lastrowid,
@@ -497,11 +543,14 @@ class StateManager:
                     checked=item.checked,
                     skylight_created_at=item.skylight_timestamp,
                     skylight_updated_at=item.skylight_timestamp,
-                    last_synced_at=None
+                    last_synced_at=None,
                 )
 
-                self.log_sync_operation('CREATE', skylight_item_id=skylight_item.id,
-                                      details=f"Created Skylight item: {item.name}")
+                self.log_sync_operation(
+                    "CREATE",
+                    skylight_item_id=skylight_item.id,
+                    details=f"Created Skylight item: {item.name}",
+                )
 
             self.conn.commit()
             return skylight_item
@@ -526,17 +575,22 @@ class StateManager:
 
         try:
             cursor = self.conn.cursor()
-            cursor.execute("""
+            cursor.execute(
+                """
                 UPDATE paprika_items
                 SET is_deleted = 1
                 WHERE last_seen_at < ? AND is_deleted = 0
-            """, (cutoff_time,))
+            """,
+                (cutoff_time,),
+            )
 
             deleted_count = cursor.rowcount
             self.conn.commit()
 
             if deleted_count > 0:
-                logger.info(f"Marked {deleted_count} Paprika items as deleted (not seen since {cutoff_time})")
+                logger.info(
+                    f"Marked {deleted_count} Paprika items as deleted (not seen since {cutoff_time})"
+                )
 
             return deleted_count
 
@@ -585,8 +639,9 @@ class StateManager:
             logger.error(f"Failed to get unlinked Skylight items: {e}")
             raise
 
-    def create_item_link(self, paprika_item_id: int, skylight_item_id: int,
-                        confidence_score: float = 1.0) -> ItemLink:
+    def create_item_link(
+        self, paprika_item_id: int, skylight_item_id: int, confidence_score: float = 1.0
+    ) -> ItemLink:
         """
         Create a link between Paprika and Skylight items
 
@@ -602,24 +657,30 @@ class StateManager:
             cursor = self.conn.cursor()
             now = datetime.now(timezone.utc)
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 INSERT INTO item_links (paprika_item_id, skylight_item_id, linked_at, confidence_score)
                 VALUES (?, ?, ?, ?)
-            """, (paprika_item_id, skylight_item_id, now, confidence_score))
+            """,
+                (paprika_item_id, skylight_item_id, now, confidence_score),
+            )
 
             link = ItemLink(
                 id=cursor.lastrowid,
                 paprika_item_id=paprika_item_id,
                 skylight_item_id=skylight_item_id,
                 linked_at=now,
-                confidence_score=confidence_score
+                confidence_score=confidence_score,
             )
 
             self.conn.commit()
 
-            self.log_sync_operation('LINK', paprika_item_id=paprika_item_id,
-                                  skylight_item_id=skylight_item_id,
-                                  details=f"Linked items with confidence {confidence_score}")
+            self.log_sync_operation(
+                "LINK",
+                paprika_item_id=paprika_item_id,
+                skylight_item_id=skylight_item_id,
+                details=f"Linked items with confidence {confidence_score}",
+            )
 
             return link
 
@@ -628,7 +689,9 @@ class StateManager:
             logger.error(f"Failed to create item link: {e}")
             raise
 
-    def get_linked_items_for_pair(self, paprika_list_uid: str, skylight_list_id: str) -> List[ItemLink]:
+    def get_linked_items_for_pair(
+        self, paprika_list_uid: str, skylight_list_id: str
+    ) -> List[ItemLink]:
         """
         Get all linked items for a specific list pair
 
@@ -641,7 +704,8 @@ class StateManager:
         """
         try:
             cursor = self.conn.cursor()
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT l.*,
                        p.paprika_id, p.list_uid, p.name as p_name, p.checked as p_checked,
                        p.last_modified_at as p_modified, p.is_deleted as p_deleted,
@@ -651,36 +715,38 @@ class StateManager:
                 JOIN paprika_items p ON l.paprika_item_id = p.id
                 JOIN skylight_items s ON l.skylight_item_id = s.id
                 WHERE p.list_uid = ? AND s.list_id = ? AND p.is_deleted = 0
-            """, (paprika_list_uid, skylight_list_id))
+            """,
+                (paprika_list_uid, skylight_list_id),
+            )
 
             links = []
             for row in cursor.fetchall():
                 link = ItemLink(
-                    id=row['id'],
-                    paprika_item_id=row['paprika_item_id'],
-                    skylight_item_id=row['skylight_item_id'],
-                    linked_at=self._parse_datetime(row['linked_at']),
-                    confidence_score=row['confidence_score']
+                    id=row["id"],
+                    paprika_item_id=row["paprika_item_id"],
+                    skylight_item_id=row["skylight_item_id"],
+                    linked_at=self._parse_datetime(row["linked_at"]),
+                    confidence_score=row["confidence_score"],
                 )
 
                 # Attach item details
                 link.paprika_item = PaprikaItem(
-                    id=row['paprika_item_id'],
-                    paprika_id=row['paprika_id'],
-                    list_uid=row['list_uid'],
-                    name=row['p_name'],
-                    checked=bool(row['p_checked']),
-                    last_modified_at=self._parse_datetime(row['p_modified']),
-                    is_deleted=bool(row['p_deleted'])
+                    id=row["paprika_item_id"],
+                    paprika_id=row["paprika_id"],
+                    list_uid=row["list_uid"],
+                    name=row["p_name"],
+                    checked=bool(row["p_checked"]),
+                    last_modified_at=self._parse_datetime(row["p_modified"]),
+                    is_deleted=bool(row["p_deleted"]),
                 )
 
                 link.skylight_item = SkylightItem(
-                    id=row['skylight_item_id'],
-                    skylight_id=row['skylight_id'],
-                    list_id=row['list_id'],
-                    name=row['s_name'],
-                    checked=bool(row['s_checked']),
-                    skylight_updated_at=self._parse_datetime(row['s_updated'])
+                    id=row["skylight_item_id"],
+                    skylight_id=row["skylight_id"],
+                    list_id=row["list_id"],
+                    name=row["s_name"],
+                    checked=bool(row["s_checked"]),
+                    skylight_updated_at=self._parse_datetime(row["s_updated"]),
                 )
 
                 links.append(link)
@@ -710,30 +776,30 @@ class StateManager:
             links = []
             for row in cursor.fetchall():
                 link = ItemLink(
-                    id=row['id'],
-                    paprika_item_id=row['paprika_item_id'],
-                    skylight_item_id=row['skylight_item_id'],
-                    linked_at=self._parse_datetime(row['linked_at']),
-                    confidence_score=row['confidence_score']
+                    id=row["id"],
+                    paprika_item_id=row["paprika_item_id"],
+                    skylight_item_id=row["skylight_item_id"],
+                    linked_at=self._parse_datetime(row["linked_at"]),
+                    confidence_score=row["confidence_score"],
                 )
 
                 # Attach item details for conflict resolution
                 link.paprika_item = PaprikaItem(
-                    id=row['paprika_item_id'],
-                    paprika_id=row['p_paprika_id'],  # Use actual paprika_id from DB
-                    list_uid=row['p_list_uid'],      # Use actual list_uid from DB
-                    name=row['p_name'],
-                    checked=bool(row['p_checked']),
-                    last_modified_at=self._parse_datetime(row['p_modified'])
+                    id=row["paprika_item_id"],
+                    paprika_id=row["p_paprika_id"],  # Use actual paprika_id from DB
+                    list_uid=row["p_list_uid"],  # Use actual list_uid from DB
+                    name=row["p_name"],
+                    checked=bool(row["p_checked"]),
+                    last_modified_at=self._parse_datetime(row["p_modified"]),
                 )
 
                 link.skylight_item = SkylightItem(
-                    id=row['skylight_item_id'],
-                    skylight_id=row['s_skylight_id'], # Use actual skylight_id from DB
-                    list_id=row['s_list_id'],         # Use actual list_id from DB
-                    name=row['s_name'],
-                    checked=bool(row['s_checked']),
-                    skylight_updated_at=self._parse_datetime(row['s_updated'])
+                    id=row["skylight_item_id"],
+                    skylight_id=row["s_skylight_id"],  # Use actual skylight_id from DB
+                    list_id=row["s_list_id"],  # Use actual list_id from DB
+                    name=row["s_name"],
+                    checked=bool(row["s_checked"]),
+                    skylight_updated_at=self._parse_datetime(row["s_updated"]),
                 )
 
                 links.append(link)
@@ -744,8 +810,13 @@ class StateManager:
             logger.error(f"Failed to get linked items with conflicts: {e}")
             raise
 
-    def log_sync_operation(self, operation: str, paprika_item_id: int = None,
-                          skylight_item_id: int = None, details: str = "") -> None:
+    def log_sync_operation(
+        self,
+        operation: str,
+        paprika_item_id: int = None,
+        skylight_item_id: int = None,
+        details: str = "",
+    ) -> None:
         """
         Log a sync operation for debugging and audit trail
 
@@ -759,10 +830,13 @@ class StateManager:
             cursor = self.conn.cursor()
             now = datetime.now(timezone.utc)
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 INSERT INTO sync_log (operation, paprika_item_id, skylight_item_id, details, created_at)
                 VALUES (?, ?, ?, ?, ?)
-            """, (operation, paprika_item_id, skylight_item_id, details, now))
+            """,
+                (operation, paprika_item_id, skylight_item_id, details, now),
+            )
 
             self.conn.commit()
             logger.debug(f"Logged sync operation: {operation} - {details}")
@@ -777,38 +851,38 @@ class StateManager:
         if not dt_str:
             return None
         try:
-            return datetime.fromisoformat(dt_str.replace('Z', '+00:00'))
+            return datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
         except:
             return None
 
     def _row_to_paprika_item(self, row) -> PaprikaItem:
         """Convert database row to PaprikaItem"""
         return PaprikaItem(
-            id=row['id'],
-            paprika_id=row['paprika_id'],
-            list_uid=row['list_uid'],
-            name=row['name'],
-            checked=bool(row['checked']),
-            aisle=row['aisle'],
-            ingredient=row['ingredient'],
-            created_at=self._parse_datetime(row['created_at']),
-            last_seen_at=self._parse_datetime(row['last_seen_at']),
-            last_modified_at=self._parse_datetime(row['last_modified_at']),
-            is_deleted=bool(row['is_deleted']),
-            last_synced_at=self._parse_datetime(row['last_synced_at'])
+            id=row["id"],
+            paprika_id=row["paprika_id"],
+            list_uid=row["list_uid"],
+            name=row["name"],
+            checked=bool(row["checked"]),
+            aisle=row["aisle"],
+            ingredient=row["ingredient"],
+            created_at=self._parse_datetime(row["created_at"]),
+            last_seen_at=self._parse_datetime(row["last_seen_at"]),
+            last_modified_at=self._parse_datetime(row["last_modified_at"]),
+            is_deleted=bool(row["is_deleted"]),
+            last_synced_at=self._parse_datetime(row["last_synced_at"]),
         )
 
     def _row_to_skylight_item(self, row) -> SkylightItem:
         """Convert database row to SkylightItem"""
         return SkylightItem(
-            id=row['id'],
-            skylight_id=row['skylight_id'],
-            list_id=row['list_id'],
-            name=row['name'],
-            checked=bool(row['checked']),
-            skylight_created_at=self._parse_datetime(row['skylight_created_at']),
-            skylight_updated_at=self._parse_datetime(row['skylight_updated_at']),
-            last_synced_at=self._parse_datetime(row['last_synced_at'])
+            id=row["id"],
+            skylight_id=row["skylight_id"],
+            list_id=row["list_id"],
+            name=row["name"],
+            checked=bool(row["checked"]),
+            skylight_created_at=self._parse_datetime(row["skylight_created_at"]),
+            skylight_updated_at=self._parse_datetime(row["skylight_updated_at"]),
+            last_synced_at=self._parse_datetime(row["last_synced_at"]),
         )
 
     def get_sync_statistics(self) -> Dict[str, Any]:
@@ -839,19 +913,19 @@ class StateManager:
             recent_ops = dict(cursor.fetchall())
 
             return {
-                'paprika_items': paprika_count,
-                'skylight_items': skylight_count,
-                'linked_items': linked_count,
-                'deleted_items': deleted_count,
-                'unlinked_paprika': paprika_count - linked_count,
-                'unlinked_skylight': skylight_count - linked_count,
-                'recent_operations': recent_ops,
-                'database_path': str(self.db_path)
+                "paprika_items": paprika_count,
+                "skylight_items": skylight_count,
+                "linked_items": linked_count,
+                "deleted_items": deleted_count,
+                "unlinked_paprika": paprika_count - linked_count,
+                "unlinked_skylight": skylight_count - linked_count,
+                "recent_operations": recent_ops,
+                "database_path": str(self.db_path),
             }
 
         except Exception as e:
             logger.error(f"Failed to get sync statistics: {e}")
-            return {'error': str(e)}
+            return {"error": str(e)}
 
     # Meal Management Operations
 
@@ -871,44 +945,50 @@ class StateManager:
 
             if meal.exists_in_paprika:
                 # Save to paprika_meals table
-                cursor.execute("""
+                cursor.execute(
+                    """
                     INSERT OR REPLACE INTO paprika_meals (
                         paprika_id, meal_name, meal_date, meal_type, recipe_uid,
                         paprika_recipe_hash, linked_skylight_id, notes,
                         paprika_timestamp, last_synced_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    meal.paprika_id,
-                    meal.name,
-                    meal.date.isoformat(),
-                    meal.meal_type,
-                    meal.recipe_uid,
-                    meal.paprika_recipe_hash,
-                    meal.skylight_id,
-                    meal.notes,
-                    meal.paprika_timestamp.isoformat() if meal.paprika_timestamp else None,
-                    now
-                ))
+                """,
+                    (
+                        meal.paprika_id,
+                        meal.name,
+                        meal.date.isoformat(),
+                        meal.meal_type,
+                        meal.recipe_uid,
+                        meal.paprika_recipe_hash,
+                        meal.skylight_id,
+                        meal.notes,
+                        meal.paprika_timestamp.isoformat() if meal.paprika_timestamp else None,
+                        now,
+                    ),
+                )
                 meal_id = cursor.lastrowid
                 logger.debug(f"Saved Paprika meal: {meal.name} (id={meal_id})")
 
             if meal.exists_in_skylight:
                 # Save to skylight_meals table
-                cursor.execute("""
+                cursor.execute(
+                    """
                     INSERT OR REPLACE INTO skylight_meals (
                         skylight_id, meal_name, meal_date, meal_type, meal_recipe_id,
                         notes, skylight_timestamp, last_synced_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    meal.skylight_id,
-                    meal.name,
-                    meal.date.isoformat(),
-                    meal.meal_type,
-                    meal.skylight_recipe_id,
-                    meal.notes,
-                    meal.skylight_timestamp.isoformat() if meal.skylight_timestamp else None,
-                    now
-                ))
+                """,
+                    (
+                        meal.skylight_id,
+                        meal.name,
+                        meal.date.isoformat(),
+                        meal.meal_type,
+                        meal.skylight_recipe_id,
+                        meal.notes,
+                        meal.skylight_timestamp.isoformat() if meal.skylight_timestamp else None,
+                        now,
+                    ),
+                )
                 meal_id = cursor.lastrowid
                 logger.debug(f"Saved Skylight meal: {meal.name} (id={meal_id})")
 
@@ -973,29 +1053,29 @@ class StateManager:
 
             for row in rows:
                 # Parse date
-                meal_date = datetime.strptime(row['date'], '%Y-%m-%d').date()
+                meal_date = datetime.strptime(row["date"], "%Y-%m-%d").date()
 
                 # Parse timestamps
                 paprika_timestamp = None
-                if row['paprika_timestamp']:
-                    paprika_timestamp = datetime.fromisoformat(row['paprika_timestamp'])
+                if row["paprika_timestamp"]:
+                    paprika_timestamp = datetime.fromisoformat(row["paprika_timestamp"])
 
                 skylight_timestamp = None
-                if row['skylight_timestamp']:
-                    skylight_timestamp = datetime.fromisoformat(row['skylight_timestamp'])
+                if row["skylight_timestamp"]:
+                    skylight_timestamp = datetime.fromisoformat(row["skylight_timestamp"])
 
                 meal = MealItem(
-                    name=row['name'],
+                    name=row["name"],
                     date=meal_date,
-                    meal_type=row['meal_type'],
-                    paprika_id=row['paprika_id'],
-                    skylight_id=row['skylight_id'],
-                    recipe_uid=row['recipe_uid'],
-                    paprika_recipe_hash=row['paprika_recipe_hash'],
-                    skylight_recipe_id=row['skylight_recipe_id'],
-                    notes=row['notes'],
+                    meal_type=row["meal_type"],
+                    paprika_id=row["paprika_id"],
+                    skylight_id=row["skylight_id"],
+                    recipe_uid=row["recipe_uid"],
+                    paprika_recipe_hash=row["paprika_recipe_hash"],
+                    skylight_recipe_id=row["skylight_recipe_id"],
+                    notes=row["notes"],
                     paprika_timestamp=paprika_timestamp,
-                    skylight_timestamp=skylight_timestamp
+                    skylight_timestamp=skylight_timestamp,
                 )
                 meals.append(meal)
 
@@ -1019,19 +1099,25 @@ class StateManager:
             now = datetime.now(timezone.utc).isoformat()
 
             if paprika_id:
-                cursor.execute("""
+                cursor.execute(
+                    """
                     UPDATE paprika_meals
                     SET deleted = 1, last_synced_at = ?
                     WHERE paprika_id = ?
-                """, (now, paprika_id))
+                """,
+                    (now, paprika_id),
+                )
                 logger.debug(f"Marked Paprika meal as deleted: {paprika_id}")
 
             if skylight_id:
-                cursor.execute("""
+                cursor.execute(
+                    """
                     UPDATE skylight_meals
                     SET deleted = 1, last_synced_at = ?
                     WHERE skylight_id = ?
-                """, (now, skylight_id))
+                """,
+                    (now, skylight_id),
+                )
                 logger.debug(f"Marked Skylight meal as deleted: {skylight_id}")
 
             self.conn.commit()
@@ -1142,12 +1228,10 @@ class StateManager:
     def get_all_recipe_links(self) -> Dict[str, RecipeSyncLink]:
         """Get all recipe links keyed by Paprika recipe UID."""
         cursor = self.conn.cursor()
-        cursor.execute(
-            """
+        cursor.execute("""
             SELECT paprika_recipe_uid, skylight_recipe_id, paprika_hash, last_synced_at
             FROM recipe_links
-            """
-        )
+            """)
         rows = cursor.fetchall()
         links: Dict[str, RecipeSyncLink] = {}
         for row in rows:

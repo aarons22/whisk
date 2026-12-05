@@ -69,7 +69,7 @@ class SetupWizard:
         skylight_creds = self._get_skylight_credentials()
 
         list_pairs = []
-        if sync_choices['sync_lists']:
+        if sync_choices["sync_lists"]:
             print("\n🔍 Step 4: Discovering Lists")
             paprika_lists, skylight_lists = self._discover_lists(paprika_creds, skylight_creds)
 
@@ -84,16 +84,16 @@ class SetupWizard:
         print(f"\n💾 Step 7: Saving Configuration")
         config = WhiskConfig(
             list_pairs=list_pairs,
-            sync_interval_seconds=sync_config['interval'],
+            sync_interval_seconds=sync_config["interval"],
             # Meal sync options
-            meal_sync_enabled=sync_config.get('meal_sync_enabled', True),
-            meal_sync_days_ahead=sync_config.get('meal_sync_days_ahead', 14),
-            sync_breakfast=sync_config.get('sync_breakfast', True),
-            sync_lunch=sync_config.get('sync_lunch', True),
-            sync_dinner=sync_config.get('sync_dinner', True),
-            sync_snacks=sync_config.get('sync_snacks', True),
+            meal_sync_enabled=sync_config.get("meal_sync_enabled", True),
+            meal_sync_days_ahead=sync_config.get("meal_sync_days_ahead", 14),
+            sync_breakfast=sync_config.get("sync_breakfast", True),
+            sync_lunch=sync_config.get("sync_lunch", True),
+            sync_dinner=sync_config.get("sync_dinner", True),
+            sync_snacks=sync_config.get("sync_snacks", True),
             **paprika_creds,
-            **skylight_creds
+            **skylight_creds,
         )
 
         self.config_manager.save_config(config)
@@ -125,21 +125,29 @@ class SetupWizard:
         choices = {}
 
         # Ask about grocery list sync
-        choices['sync_lists'] = input("Enable grocery list sync? (Y/n): ").strip().lower() in ('', 'y', 'yes')
+        choices["sync_lists"] = input("Enable grocery list sync? (Y/n): ").strip().lower() in (
+            "",
+            "y",
+            "yes",
+        )
 
         # Ask about meal sync
-        choices['sync_meals'] = input("Enable meal plan sync? (Y/n): ").strip().lower() in ('', 'y', 'yes')
+        choices["sync_meals"] = input("Enable meal plan sync? (Y/n): ").strip().lower() in (
+            "",
+            "y",
+            "yes",
+        )
 
         # Validate at least one is selected
-        if not choices['sync_lists'] and not choices['sync_meals']:
+        if not choices["sync_lists"] and not choices["sync_meals"]:
             print("\n❌ You must enable at least one sync type.")
             print("Let's try again...\n")
             return self._choose_sync_types()
 
         print()
-        if choices['sync_lists']:
+        if choices["sync_lists"]:
             print("✅ Grocery list sync will be enabled")
-        if choices['sync_meals']:
+        if choices["sync_meals"]:
             print("✅ Meal plan sync will be enabled")
 
         return choices
@@ -161,14 +169,11 @@ class SetupWizard:
             print("🔐 Testing Paprika authentication...")
             if self._test_paprika_auth(email, password):
                 print("✅ Paprika authentication successful")
-                return {
-                    'paprika_email': email,
-                    'paprika_password': password
-                }
+                return {"paprika_email": email, "paprika_password": password}
             else:
                 print("❌ Authentication failed. Please check your credentials and try again.")
                 retry = input("Try again? (y/n): ").strip().lower()
-                if retry != 'y':
+                if retry != "y":
                     raise Exception("Paprika authentication required")
 
     def _get_skylight_credentials(self) -> Dict[str, str]:
@@ -192,28 +197,30 @@ class SetupWizard:
             if frames is None:
                 print("❌ Authentication failed. Please check your credentials and try again.")
                 retry = input("Try again? (y/n): ").strip().lower()
-                if retry != 'y':
+                if retry != "y":
                     raise Exception("Skylight authentication required")
                 continue
 
             if not frames:
-                print("❌ No frames found for this account. Please make sure you have a Skylight frame set up.")
+                print(
+                    "❌ No frames found for this account. Please make sure you have a Skylight frame set up."
+                )
                 retry = input("Try again? (y/n): ").strip().lower()
-                if retry != 'y':
+                if retry != "y":
                     raise Exception("Skylight frame required")
                 continue
 
             # Let user choose frame
             if len(frames) == 1:
                 frame = frames[0]
-                frame_id = frame.get('id')
-                frame_name = frame.get('attributes', {}).get('name', 'Unnamed Frame')
+                frame_id = frame.get("id")
+                frame_name = frame.get("attributes", {}).get("name", "Unnamed Frame")
                 print(f"✅ Found your Skylight frame: {frame_name}")
             else:
                 print(f"✅ Found {len(frames)} Skylight frames:")
                 for i, frame in enumerate(frames, 1):
-                    frame_name = frame.get('attributes', {}).get('name', 'Unnamed Frame')
-                    frame_id = frame.get('id', 'Unknown ID')
+                    frame_name = frame.get("attributes", {}).get("name", "Unnamed Frame")
+                    frame_id = frame.get("id", "Unknown ID")
                     print(f"  {i}. {frame_name} (ID: {frame_id})")
 
                 while True:
@@ -221,8 +228,8 @@ class SetupWizard:
                         choice = int(input(f"Choose frame (1-{len(frames)}): ").strip())
                         if 1 <= choice <= len(frames):
                             frame = frames[choice - 1]
-                            frame_id = frame.get('id')
-                            frame_name = frame.get('attributes', {}).get('name', 'Unnamed Frame')
+                            frame_id = frame.get("id")
+                            frame_name = frame.get("attributes", {}).get("name", "Unnamed Frame")
                             print(f"Selected: {frame_name}")
                             break
                         else:
@@ -231,9 +238,9 @@ class SetupWizard:
                         print("❌ Please enter a valid number")
 
             return {
-                'skylight_email': email,
-                'skylight_password': password,
-                'skylight_frame_id': frame_id
+                "skylight_email": email,
+                "skylight_password": password,
+                "skylight_frame_id": frame_id,
             }
 
     def _test_paprika_auth(self, email: str, password: str) -> bool:
@@ -247,7 +254,9 @@ class SetupWizard:
             logger.debug(f"Paprika auth test failed: {e}")
             return False
 
-    def _test_skylight_auth_and_discover_frames(self, email: str, password: str) -> Optional[List[Dict[str, Any]]]:
+    def _test_skylight_auth_and_discover_frames(
+        self, email: str, password: str
+    ) -> Optional[List[Dict[str, Any]]]:
         """Test Skylight authentication and discover available frames"""
         try:
             # Create a temporary client with a dummy frame ID for authentication testing
@@ -267,7 +276,9 @@ class SetupWizard:
             logger.debug(f"Skylight auth and frame discovery failed: {e}")
             return None
 
-    def _discover_lists(self, paprika_creds: Dict[str, str], skylight_creds: Dict[str, str]) -> Tuple[List[str], List[str]]:
+    def _discover_lists(
+        self, paprika_creds: Dict[str, str], skylight_creds: Dict[str, str]
+    ) -> Tuple[List[str], List[str]]:
         """Discover available lists from both services"""
         paprika_lists = []
         skylight_lists = []
@@ -277,14 +288,14 @@ class SetupWizard:
             if not self.paprika_client:
                 token_cache_file = self.config_manager.config_dir / "paprika_token"
                 self.paprika_client = PaprikaClient(
-                    paprika_creds['paprika_email'],
-                    paprika_creds['paprika_password'],
-                    str(token_cache_file)
+                    paprika_creds["paprika_email"],
+                    paprika_creds["paprika_password"],
+                    str(token_cache_file),
                 )
                 self.paprika_client.authenticate()
 
             paprika_lists = self.paprika_client.get_grocery_lists()
-            paprika_list_names = [lst['name'] for lst in paprika_lists]
+            paprika_list_names = [lst["name"] for lst in paprika_lists]
             print(f"✅ Found {len(paprika_list_names)} Paprika lists:")
             for i, name in enumerate(paprika_list_names, 1):
                 print(f"  {i}. {name}")
@@ -299,19 +310,21 @@ class SetupWizard:
             # Create client with the correct frame ID
             token_cache_file = self.config_manager.config_dir / "skylight_token"
             self.skylight_client = SkylightClient(
-                skylight_creds['skylight_email'],
-                skylight_creds['skylight_password'],
-                skylight_creds['skylight_frame_id'],
-                str(token_cache_file)
+                skylight_creds["skylight_email"],
+                skylight_creds["skylight_password"],
+                skylight_creds["skylight_frame_id"],
+                str(token_cache_file),
             )
             self.skylight_client.authenticate()
 
             skylight_lists = self.skylight_client.get_lists()
             # Filter to only shopping lists (not to-do lists)
-            shopping_lists = [lst for lst in skylight_lists
-                             if lst.get('attributes', {}).get('kind') == 'shopping']
-            skylight_list_names = [lst.get('attributes', {}).get('label', 'Unnamed List')
-                                  for lst in shopping_lists]
+            shopping_lists = [
+                lst for lst in skylight_lists if lst.get("attributes", {}).get("kind") == "shopping"
+            ]
+            skylight_list_names = [
+                lst.get("attributes", {}).get("label", "Unnamed List") for lst in shopping_lists
+            ]
             print(f"✅ Found {len(skylight_list_names)} Skylight shopping lists:")
             for i, name in enumerate(skylight_list_names, 1):
                 print(f"  {i}. {name}")
@@ -323,7 +336,9 @@ class SetupWizard:
 
         return paprika_list_names, skylight_list_names
 
-    def _configure_list_pairs(self, paprika_lists: List[str], skylight_lists: List[str]) -> List[ListPairConfig]:
+    def _configure_list_pairs(
+        self, paprika_lists: List[str], skylight_lists: List[str]
+    ) -> List[ListPairConfig]:
         """Configure list pairs interactively"""
         pairs = []
 
@@ -336,23 +351,19 @@ class SetupWizard:
 
             # Get Paprika list
             paprika_list = self._select_or_enter_list(
-                "Paprika list",
-                paprika_lists,
-                "Enter the exact name of your Paprika grocery list"
+                "Paprika list", paprika_lists, "Enter the exact name of your Paprika grocery list"
             )
 
             # Get Skylight list
             skylight_list = self._select_or_enter_list(
                 "Skylight list",
                 skylight_lists,
-                "Enter the exact name of your Skylight grocery list"
+                "Enter the exact name of your Skylight grocery list",
             )
 
             # Create pair with default strategy
             pair = ListPairConfig(
-                paprika_list=paprika_list,
-                skylight_list=skylight_list,
-                enabled=True
+                paprika_list=paprika_list, skylight_list=skylight_list, enabled=True
             )
             pairs.append(pair)
 
@@ -364,7 +375,7 @@ class SetupWizard:
                 break
 
             another = input("\nAdd another list pair? (y/n): ").strip().lower()
-            if another != 'y':
+            if another != "y":
                 break
             print()
 
@@ -373,7 +384,9 @@ class SetupWizard:
 
         return pairs
 
-    def _select_or_enter_list(self, service_name: str, available_lists: List[str], manual_prompt: str) -> str:
+    def _select_or_enter_list(
+        self, service_name: str, available_lists: List[str], manual_prompt: str
+    ) -> str:
         """Select from available lists or enter manually"""
         if available_lists:
             print(f"\nAvailable {service_name}s:")
@@ -440,35 +453,36 @@ class SetupWizard:
 
         # Meal sync configuration
         meal_config = {
-            'meal_sync_enabled': sync_choices.get('sync_meals', False),
-            'meal_sync_days_ahead': 14,
-            'sync_breakfast': True,
-            'sync_lunch': True,
-            'sync_dinner': True,
-            'sync_snacks': True
+            "meal_sync_enabled": sync_choices.get("sync_meals", False),
+            "meal_sync_days_ahead": 14,
+            "sync_breakfast": True,
+            "sync_lunch": True,
+            "sync_dinner": True,
+            "sync_snacks": True,
         }
 
-        if sync_choices.get('sync_meals', False):
+        if sync_choices.get("sync_meals", False):
             print("\n📅 Meal sync configuration (Paprika → Skylight calendar):")
             # Configure days ahead
             try:
                 days = input(f"Sync meals how many days ahead? (default 14): ").strip()
                 if days:
-                    meal_config['meal_sync_days_ahead'] = max(1, int(days))
+                    meal_config["meal_sync_days_ahead"] = max(1, int(days))
             except ValueError:
                 print("Using default: 14 days")
 
             # Configure meal types
             print("\nWhich meal types to sync? (y/N for each):")
-            meal_config['sync_breakfast'] = input("  Breakfast: ").strip().lower() in ('y', 'yes', '')
-            meal_config['sync_lunch'] = input("  Lunch: ").strip().lower() in ('y', 'yes', '')
-            meal_config['sync_dinner'] = input("  Dinner: ").strip().lower() in ('y', 'yes', '')
-            meal_config['sync_snacks'] = input("  Snacks: ").strip().lower() in ('y', 'yes', '')
+            meal_config["sync_breakfast"] = input("  Breakfast: ").strip().lower() in (
+                "y",
+                "yes",
+                "",
+            )
+            meal_config["sync_lunch"] = input("  Lunch: ").strip().lower() in ("y", "yes", "")
+            meal_config["sync_dinner"] = input("  Dinner: ").strip().lower() in ("y", "yes", "")
+            meal_config["sync_snacks"] = input("  Snacks: ").strip().lower() in ("y", "yes", "")
 
-        return {
-            'interval': interval,
-            **meal_config
-        }
+        return {"interval": interval, **meal_config}
 
     def _test_configuration(self, config: WhiskConfig) -> bool:
         """Test the configuration by attempting to read lists"""
@@ -484,9 +498,7 @@ class SetupWizard:
                     if not self.paprika_client:
                         token_cache_file = self.config_manager.config_dir / "paprika_token"
                         self.paprika_client = PaprikaClient(
-                            config.paprika_email,
-                            config.paprika_password,
-                            str(token_cache_file)
+                            config.paprika_email, config.paprika_password, str(token_cache_file)
                         )
                         self.paprika_client.authenticate()
 
@@ -505,7 +517,7 @@ class SetupWizard:
                             config.skylight_email,
                             config.skylight_password,
                             config.skylight_frame_id,
-                            str(token_cache_file)
+                            str(token_cache_file),
                         )
                         self.skylight_client.authenticate()
 

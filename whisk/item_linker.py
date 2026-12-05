@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ItemMatch:
     """Represents a potential match between Paprika and Skylight items"""
+
     paprika_item: PaprikaItem
     skylight_item: SkylightItem
     confidence_score: float
@@ -37,10 +38,10 @@ class ItemLinker:
         self.config = config or {}
 
         # Default configuration
-        self.fuzzy_threshold = self.config.get('fuzzy_threshold', 0.85)
-        self.case_sensitive = self.config.get('case_sensitive', False)
-        self.exact_name_match = self.config.get('exact_name_match', True)
-        self.fuzzy_matching = self.config.get('fuzzy_matching', True)
+        self.fuzzy_threshold = self.config.get("fuzzy_threshold", 0.85)
+        self.case_sensitive = self.config.get("case_sensitive", False)
+        self.exact_name_match = self.config.get("exact_name_match", True)
+        self.fuzzy_matching = self.config.get("fuzzy_matching", True)
 
     def link_all_items(self) -> List[ItemMatch]:
         """
@@ -55,8 +56,10 @@ class ItemLinker:
         unlinked_paprika = self.state.get_unlinked_paprika_items()
         unlinked_skylight = self.state.get_unlinked_skylight_items()
 
-        logger.info(f"Found {len(unlinked_paprika)} unlinked Paprika items, "
-                   f"{len(unlinked_skylight)} unlinked Skylight items")
+        logger.info(
+            f"Found {len(unlinked_paprika)} unlinked Paprika items, "
+            f"{len(unlinked_skylight)} unlinked Skylight items"
+        )
 
         if not unlinked_paprika or not unlinked_skylight:
             logger.info("No items to link")
@@ -88,23 +91,26 @@ class ItemLinker:
         for match in all_matches:
             try:
                 link = self.state.create_item_link(
-                    match.paprika_item.id,
-                    match.skylight_item.id,
-                    match.confidence_score
+                    match.paprika_item.id, match.skylight_item.id, match.confidence_score
                 )
 
                 applied_matches.append(match)
-                logger.info(f"Linked: '{match.paprika_item.name}' ↔ '{match.skylight_item.name}' "
-                           f"(confidence: {match.confidence_score:.2f}, reason: {match.match_reason})")
+                logger.info(
+                    f"Linked: '{match.paprika_item.name}' ↔ '{match.skylight_item.name}' "
+                    f"(confidence: {match.confidence_score:.2f}, reason: {match.match_reason})"
+                )
 
             except Exception as e:
-                logger.error(f"Failed to link {match.paprika_item.name} ↔ {match.skylight_item.name}: {e}")
+                logger.error(
+                    f"Failed to link {match.paprika_item.name} ↔ {match.skylight_item.name}: {e}"
+                )
 
         logger.info(f"Successfully linked {len(applied_matches)} items")
         return applied_matches
 
-    def _find_exact_matches(self, paprika_items: List[PaprikaItem],
-                           skylight_items: List[SkylightItem]) -> List[ItemMatch]:
+    def _find_exact_matches(
+        self, paprika_items: List[PaprikaItem], skylight_items: List[SkylightItem]
+    ) -> List[ItemMatch]:
         """
         Find exact name matches, handling multiple items with same names
 
@@ -141,39 +147,46 @@ class ItemLinker:
                 # Handle different group sizes
                 if len(paprika_group) == 1 and len(skylight_group) == 1:
                     # Perfect 1:1 match
-                    matches.append(ItemMatch(
-                        paprika_item=paprika_group[0],
-                        skylight_item=skylight_group[0],
-                        confidence_score=1.0,
-                        match_reason="exact_name_perfect"
-                    ))
+                    matches.append(
+                        ItemMatch(
+                            paprika_item=paprika_group[0],
+                            skylight_item=skylight_group[0],
+                            confidence_score=1.0,
+                            match_reason="exact_name_perfect",
+                        )
+                    )
 
                 elif len(paprika_group) == len(skylight_group):
                     # Same count - use timing proximity
                     paired_matches = self._pair_by_timing(paprika_group, skylight_group)
                     for p_item, s_item, confidence in paired_matches:
-                        matches.append(ItemMatch(
-                            paprika_item=p_item,
-                            skylight_item=s_item,
-                            confidence_score=confidence,
-                            match_reason="exact_name_timing"
-                        ))
+                        matches.append(
+                            ItemMatch(
+                                paprika_item=p_item,
+                                skylight_item=s_item,
+                                confidence_score=confidence,
+                                match_reason="exact_name_timing",
+                            )
+                        )
 
                 else:
                     # Different counts - match best candidates
                     best_matches = self._match_best_candidates(paprika_group, skylight_group)
                     for p_item, s_item, confidence in best_matches:
-                        matches.append(ItemMatch(
-                            paprika_item=p_item,
-                            skylight_item=s_item,
-                            confidence_score=confidence,
-                            match_reason="exact_name_best"
-                        ))
+                        matches.append(
+                            ItemMatch(
+                                paprika_item=p_item,
+                                skylight_item=s_item,
+                                confidence_score=confidence,
+                                match_reason="exact_name_best",
+                            )
+                        )
 
         return matches
 
-    def _find_fuzzy_matches(self, paprika_items: List[PaprikaItem],
-                           skylight_items: List[SkylightItem]) -> List[ItemMatch]:
+    def _find_fuzzy_matches(
+        self, paprika_items: List[PaprikaItem], skylight_items: List[SkylightItem]
+    ) -> List[ItemMatch]:
         """
         Find fuzzy matches for similar but not identical names
 
@@ -199,25 +212,30 @@ class ItemLinker:
                     best_score = similarity
 
             if best_match:
-                matches.append(ItemMatch(
-                    paprika_item=p_item,
-                    skylight_item=best_match,
-                    confidence_score=best_score,
-                    match_reason=f"fuzzy_match_{best_score:.2f}"
-                ))
+                matches.append(
+                    ItemMatch(
+                        paprika_item=p_item,
+                        skylight_item=best_match,
+                        confidence_score=best_score,
+                        match_reason=f"fuzzy_match_{best_score:.2f}",
+                    )
+                )
 
         # Remove duplicate Skylight matches (keep highest confidence)
         unique_matches = {}
         for match in matches:
             skylight_id = match.skylight_item.id
-            if (skylight_id not in unique_matches or
-                match.confidence_score > unique_matches[skylight_id].confidence_score):
+            if (
+                skylight_id not in unique_matches
+                or match.confidence_score > unique_matches[skylight_id].confidence_score
+            ):
                 unique_matches[skylight_id] = match
 
         return list(unique_matches.values())
 
-    def _pair_by_timing(self, paprika_group: List[PaprikaItem],
-                       skylight_group: List[SkylightItem]) -> List[Tuple[PaprikaItem, SkylightItem, float]]:
+    def _pair_by_timing(
+        self, paprika_group: List[PaprikaItem], skylight_group: List[SkylightItem]
+    ) -> List[Tuple[PaprikaItem, SkylightItem, float]]:
         """
         Pair items with same names using timing proximity heuristics
 
@@ -231,12 +249,14 @@ class ItemLinker:
         pairs = []
 
         # Sort by timestamps (most recent first)
-        paprika_sorted = sorted(paprika_group,
-                               key=lambda x: x.last_modified_at or x.created_at,
-                               reverse=True)
-        skylight_sorted = sorted(skylight_group,
-                                key=lambda x: x.skylight_updated_at or x.skylight_created_at,
-                                reverse=True)
+        paprika_sorted = sorted(
+            paprika_group, key=lambda x: x.last_modified_at or x.created_at, reverse=True
+        )
+        skylight_sorted = sorted(
+            skylight_group,
+            key=lambda x: x.skylight_updated_at or x.skylight_created_at,
+            reverse=True,
+        )
 
         # Pair in order with decreasing confidence
         base_confidence = 0.9
@@ -246,8 +266,9 @@ class ItemLinker:
 
         return pairs
 
-    def _match_best_candidates(self, paprika_group: List[PaprikaItem],
-                             skylight_group: List[SkylightItem]) -> List[Tuple[PaprikaItem, SkylightItem, float]]:
+    def _match_best_candidates(
+        self, paprika_group: List[PaprikaItem], skylight_group: List[SkylightItem]
+    ) -> List[Tuple[PaprikaItem, SkylightItem, float]]:
         """
         Match best candidates when group sizes are different
 
@@ -273,8 +294,10 @@ class ItemLinker:
                     score += 0.2  # Bonus for matching checked status
 
                 # Add timing bonus if both have timestamps
-                if (p_item.last_modified_at and s_item.skylight_updated_at):
-                    time_diff = abs((p_item.last_modified_at - s_item.skylight_updated_at).total_seconds())
+                if p_item.last_modified_at and s_item.skylight_updated_at:
+                    time_diff = abs(
+                        (p_item.last_modified_at - s_item.skylight_updated_at).total_seconds()
+                    )
                     if time_diff < 3600:  # Within 1 hour
                         score += 0.2
 
@@ -319,7 +342,7 @@ class ItemLinker:
             name = name.lower()
 
         # Remove extra whitespace
-        name = ' '.join(name.split())
+        name = " ".join(name.split())
 
         # Additional normalizations can be added here
         # e.g., remove punctuation, handle plurals, etc.
@@ -357,18 +380,20 @@ class ItemLinker:
             potential_exact_matches = len(set(paprika_names.keys()) & set(skylight_names.keys()))
 
             return {
-                'total_paprika_items': stats['paprika_items'],
-                'total_skylight_items': stats['skylight_items'],
-                'linked_items': stats['linked_items'],
-                'unlinked_paprika': len(unlinked_paprika),
-                'unlinked_skylight': len(unlinked_skylight),
-                'potential_exact_matches': potential_exact_matches,
-                'paprika_name_groups': len(paprika_names),
-                'skylight_name_groups': len(skylight_names),
-                'duplicate_paprika_names': sum(1 for count in paprika_names.values() if count > 1),
-                'duplicate_skylight_names': sum(1 for count in skylight_names.values() if count > 1)
+                "total_paprika_items": stats["paprika_items"],
+                "total_skylight_items": stats["skylight_items"],
+                "linked_items": stats["linked_items"],
+                "unlinked_paprika": len(unlinked_paprika),
+                "unlinked_skylight": len(unlinked_skylight),
+                "potential_exact_matches": potential_exact_matches,
+                "paprika_name_groups": len(paprika_names),
+                "skylight_name_groups": len(skylight_names),
+                "duplicate_paprika_names": sum(1 for count in paprika_names.values() if count > 1),
+                "duplicate_skylight_names": sum(
+                    1 for count in skylight_names.values() if count > 1
+                ),
             }
 
         except Exception as e:
             logger.error(f"Failed to get linking summary: {e}")
-            return {'error': str(e)}
+            return {"error": str(e)}

@@ -81,7 +81,9 @@ class MealSyncEngine:
             logger.info(f"Starting meal sync (dry_run={dry_run}) for {today}..{end_date}")
 
             paprika_meals_data = self.paprika_client.get_meal_plans(today, end_date)
-            paprika_meals = self._filter_meals_by_type(self._convert_paprika_meals(paprika_meals_data))
+            paprika_meals = self._filter_meals_by_type(
+                self._convert_paprika_meals(paprika_meals_data)
+            )
 
             skylight_meals_data = self.skylight_client.get_meal_sittings(today, end_date)
             skylight_meals = self._convert_skylight_meals(skylight_meals_data)
@@ -125,7 +127,12 @@ class MealSyncEngine:
                 if not paprika_id:
                     continue
 
-                name = meal_data.get("name") or meal_data.get("recipe_name") or meal_data.get("summary") or "Unnamed Meal"
+                name = (
+                    meal_data.get("name")
+                    or meal_data.get("recipe_name")
+                    or meal_data.get("summary")
+                    or "Unnamed Meal"
+                )
                 meal_type = meal_type_map.get(str(meal_data.get("meal_type", "")).lower(), "dinner")
 
                 meals.append(
@@ -185,12 +192,16 @@ class MealSyncEngine:
 
         filtered_meals = [meal for meal in meals if meal.meal_type in enabled_types]
         if len(filtered_meals) != len(meals):
-            logger.debug(f"Filtered meals {len(meals)} -> {len(filtered_meals)} (enabled={enabled_types})")
+            logger.debug(
+                f"Filtered meals {len(meals)} -> {len(filtered_meals)} (enabled={enabled_types})"
+            )
         return filtered_meals
 
     def _show_dry_run_preview(self, paprika_meals: List[MealItem]) -> None:
         """Show dry-run preview. One Paprika meal maps to one Skylight sitting."""
-        logger.info(f"Dry run: Would sync {len(paprika_meals)} Paprika meal entries to Skylight meal sittings")
+        logger.info(
+            f"Dry run: Would sync {len(paprika_meals)} Paprika meal entries to Skylight meal sittings"
+        )
         for meal in sorted(paprika_meals, key=lambda m: (m.date, m.meal_type, m.name)):
             recipe_info = f" recipe_uid={meal.recipe_uid}" if meal.recipe_uid else " text-only"
             logger.info(f"  - {meal.date} {meal.meal_type}: {meal.name} ({recipe_info})")
@@ -201,7 +212,11 @@ class MealSyncEngine:
         if not recipe_uids:
             return
 
-        recipe_index = {row["uid"]: row.get("hash") for row in self.paprika_client.get_recipe_index() if row.get("uid")}
+        recipe_index = {
+            row["uid"]: row.get("hash")
+            for row in self.paprika_client.get_recipe_index()
+            if row.get("uid")
+        }
         recipe_links = self.state_manager.get_all_recipe_links()
 
         for meal in meals:
@@ -304,7 +319,9 @@ class MealSyncEngine:
         for meal in paprika_meals:
             prior = persisted_meals.get(meal.paprika_id)
             linked_skylight_id = prior.get("linked_skylight_id") if prior else None
-            existing_skylight = skylight_by_id.get(linked_skylight_id) if linked_skylight_id else None
+            existing_skylight = (
+                skylight_by_id.get(linked_skylight_id) if linked_skylight_id else None
+            )
 
             if existing_skylight:
                 needs_update = self._meal_requires_update(existing_skylight, meal)

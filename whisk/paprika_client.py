@@ -44,6 +44,7 @@ class PaprikaClient:
 
             # V1 API requires HTTP Basic Auth + form data
             from requests.auth import HTTPBasicAuth
+
             auth = HTTPBasicAuth(self.email, self.password)
             data = {"email": self.email, "password": self.password}
 
@@ -284,9 +285,7 @@ class PaprikaClient:
                         timestamp_str = updated_at.replace("Z", "+00:00")
                         timestamp = datetime.fromisoformat(timestamp_str)
                     except Exception as e:
-                        logger.warning(
-                            f"Failed to parse timestamp for {grocery.get('name')}: {e}"
-                        )
+                        logger.warning(f"Failed to parse timestamp for {grocery.get('name')}: {e}")
 
                 item = ListItem(
                     name=grocery.get("name", ""),
@@ -331,6 +330,7 @@ class PaprikaClient:
 
             # Generate a UUID for the item
             import uuid
+
             uid = str(uuid.uuid4()).upper()
 
             # Create grocery item - API requires gzip-compressed JSON array
@@ -370,7 +370,9 @@ class PaprikaClient:
             logger.error(f"Failed to add item to Paprika: {e}")
             raise
 
-    def update_item(self, paprika_id: str, checked: bool, list_name: str, name: Optional[str] = None) -> None:
+    def update_item(
+        self, paprika_id: str, checked: bool, list_name: str, name: Optional[str] = None
+    ) -> None:
         """
         Update item (checked status or name)
 
@@ -477,7 +479,8 @@ class PaprikaClient:
                     try:
                         # Parse date string - handle both YYYY-MM-DD and YYYY-MM-DD HH:MM:SS formats
                         from datetime import datetime
-                        date_str = meal_date_str.split(' ')[0]  # Take only the date part
+
+                        date_str = meal_date_str.split(" ")[0]  # Take only the date part
                         meal_date = datetime.strptime(date_str, "%Y-%m-%d").date()
 
                         # Check if meal is within date range
@@ -498,7 +501,7 @@ class PaprikaClient:
                                 0: "breakfast",
                                 1: "lunch",
                                 2: "dinner",
-                                3: "snack"
+                                3: "snack",
                             }
                             numeric_type = meal.get("type", 2)  # Default to dinner (type 2)
                             meal_type = type_to_meal_type.get(numeric_type, "dinner")
@@ -538,10 +541,7 @@ class PaprikaClient:
                 uid = recipe.get("uid")
                 if not uid:
                     continue
-                normalized.append({
-                    "uid": uid,
-                    "hash": recipe.get("hash")
-                })
+                normalized.append({"uid": uid, "hash": recipe.get("hash")})
 
             logger.info(f"Retrieved {len(normalized)} recipe hashes from Paprika")
             return normalized
